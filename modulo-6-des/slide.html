@@ -339,7 +339,25 @@ const slides = [
         <Card tone="success"><h3>AES</h3><p className="small">Lo standard dal <span className="hl">2001</span>. Blocchi da 128 bit, chiavi da <span className="hl">128 a 256 bit</span>. Si usa oggi in HTTPS, Wi-Fi, telefoni e dischi cifrati.</p></Card>
       </Grid>
     ),
-    note: 'Il 3DES è stata la soluzione temporanea: riuso dell’hardware esistente con una chiave più lunga. L’AES è stato scelto con un concorso pubblico (vince l’algoritmo Rijndael). Le idee viste oggi (mescolare, sostituire, XOR con la chiave, più giri) ci sono ancora tutte. Il problema che resta: come fanno Alice e Bob a scambiarsi la chiave? La risposta nei moduli 7-9.' },
+    note: 'Il 3DES è stata la soluzione temporanea: riuso dell’hardware esistente con una chiave più lunga. L’AES è stato scelto con un concorso pubblico (vince l’algoritmo Rijndael). Le idee viste in questo modulo (mescolare, sostituire, XOR con la chiave, più giri) ci sono ancora tutte. Il problema che resta: come fanno Alice e Bob a scambiarsi la chiave? La risposta nei moduli 7-9.' },
+
+  { sezione: 'Limiti e oltre', titolo: 'Dal DES all’AES: cosa resta, cosa cambia',
+    contenuto: () => (
+      <div className="stack">
+        <Box type="success" title="Restano le idee">
+          Tabelle di sostituzione · mescolamento dei bit · XOR con la chiave del giro · tanti giri · effetto valanga · blocchi e modalità (ECB, CBC).
+        </Box>
+        <Table head={['', 'DES (1977)', 'AES (2001)']} rows={[
+          ['Blocco', '64 bit (8 caratteri)', '128 bit (16 caratteri)'],
+          ['Chiave', '56 bit', '128, 192 o 256 bit'],
+          ['Giri', '16', '10, 12 o 14'],
+          ['Come tratta il blocco', 'due metà che si scambiano', 'una griglia 4 × 4 di byte'],
+          ['Forza bruta', 'chiave trovata in 56 ore (1998)', 'fuori portata per qualunque computer di oggi'],
+        ]} />
+        <p className="lead">L’AES non è un DES migliorato: è un progetto nuovo, costruito con gli <span className="hl">stessi ingredienti</span>.</p>
+      </div>
+    ),
+    note: 'Il messaggio da far passare: il funzionamento, non l’algoritmo. Chi ha capito il giro del DES (sostituire, mescolare, XOR con una chiave diversa a ogni giro, ripetere) ha capito come ragiona anche l’AES. Cambiano i numeri (blocco, chiave, giri) e l’organizzazione: l’AES non usa le due metà che si scambiano (rete di Feistel) ma lavora su una griglia di 16 byte; per decifrare usa le operazioni inverse. Per curiosità, i quattro passi di ogni giro AES si chiamano SubBytes (sostituisci), ShiftRows (sposta le righe), MixColumns (mescola le colonne), AddRoundKey (XOR con la chiave del giro): sono gli stessi ingredienti con nomi diversi. Perché si spiega il DES e non direttamente l’AES? Il DES si racconta tutto con bit, tabelle e XOR; dentro l’AES il mescolamento delle colonne usa un’aritmetica sui byte più pesante. Domanda alla classe: con 128 bit di chiave quante chiavi ci sono rispetto al DES? (2^128 contro 2^56: 2^72 volte di più, circa 4,7 mila miliardi di miliardi.)' },
 
   { sezione: 'Provalo tu', titolo: 'Provalo tu',
     contenuto: () => (
