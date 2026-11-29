@@ -48,7 +48,7 @@ function App() {
   const voci = [['round', 'Round'], ['chiavi', 'Sottochiavi'], ['tutti', '16 round'], ['valanga', 'Valanga']];
   const diff = t && t2 ? t.round.map((r, i) => V.pesoUno(C.xor(r.uscita.L + r.uscita.R, t2.round[i].uscita.L + t2.round[i].uscita.R))) : [];
   return (
-    <PaginaGioco titolo="DES: i 16 round" indietro="slide.html#21" indietroEtichetta="Modulo 6" largo>
+    <PaginaGioco titolo="DES: i 16 round" indietro="slide.html#15" indietroEtichetta="Modulo 6" largo>
       <div className="sim">
         <Field label={'Chiave (16 cifre esadecimali): ' + chiave.length + '/16'} htmlFor="k"><input id="k" className="input mono" value={chiave} onChange={e => cambiaK(soloHex(e.target.value))} /></Field>
         <Field label={(decifra ? 'Blocco cifrato' : 'Blocco in chiaro') + ' (16 cifre esadecimali): ' + blocco.length + '/16'} htmlFor="b"><input id="b" className="input mono" value={blocco} onChange={e => cambiaB(soloHex(e.target.value))} /></Field>

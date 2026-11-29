@@ -39,7 +39,7 @@ function App() {
   const cambiaK = (v) => { setChiave(v); UI.salva('sdes-sim-k', v); };
   const cambiaB = (v) => { setBlocco(v); UI.salva('sdes-sim-b', v); };
   return (
-    <PaginaGioco titolo="S-DES passo per passo" indietro="slide.html#12" indietroEtichetta="Modulo 6" largo>
+    <PaginaGioco titolo="S-DES passo per passo" indietro="slide.html#15" indietroEtichetta="Modulo 6" largo>
       <div className="sim">
         <Field label={'Chiave (10 bit): ' + chiave.length + '/10'} htmlFor="k"><input id="k" className="input mono" inputMode="numeric" value={chiave} onChange={e => cambiaK(soloBit(e.target.value, 10))} /></Field>
         <Field label={(decifra ? 'Blocco cifrato' : 'Blocco in chiaro') + ' (8 bit): ' + blocco.length + '/8'} htmlFor="b"><input id="b" className="input mono" inputMode="numeric" value={blocco} onChange={e => cambiaB(soloBit(e.target.value, 8))} /></Field>

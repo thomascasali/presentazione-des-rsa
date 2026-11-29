@@ -61,7 +61,7 @@ const leggiSlide = () => ({
   const segnala = (liv, f, msg) => { console.log(`  ${liv === 'ERR' ? 'ERRORE' : 'avviso'}: ${msg}`); if (liv === 'ERR') nErrori++; else nAvvisi++; };
 
   for (const f of files) {
-    const nome = rel(f), eSlide = path.basename(f) === 'slide.html';
+    const nome = rel(f), eSlide = /^slide(-[a-z0-9-]+)?\.html$/.test(path.basename(f));
     console.log(`\n== ${nome}${eSlide ? ' (slide)' : ''}`);
     const link = new Set();
     const nuova = async (opt) => {
