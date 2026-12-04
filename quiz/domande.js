@@ -267,6 +267,15 @@
   sc(8, 'Quale modulo RSA è considerato il minimo attuale (sicurezza equivalente a 112 bit)?', '2048 bit',
     ['512 bit', '1024 bit', '256 bit'],
     'Secondo NIST SP 800-57: 1024 bit non è più accettabile, 2048 è il minimo, 3072 è consigliato per i nuovi sistemi (128 bit).');
+  sc(8, 'Qual è il record pubblico di fattorizzazione RSA, raggiunto nel settembre 2026?', 'RSA-896 (896 bit)',
+    ['RSA-2048 (2048 bit)', 'RSA-1024 (1024 bit)', 'RSA-250 (829 bit)'],
+    'RSA-896 è stato fattorizzato il 19 settembre 2026 (circa 30 GPU-anni); RSA-250 era il record fino al 2020. RSA-1024 e RSA-2048 non sono stati fattorizzati.');
+  sc(8, 'Perché la voce «l’IA ha rotto RSA-2048» non è credibile? Che cosa servirebbe per verificarla?', 'Nessuna fattorizzazione è stata pubblicata: servirebbero i due fattori primi, che chiunque può moltiplicare per controllare',
+    ['Basterebbe che l\'ha detto una persona famosa', 'Servirebbe la chiave privata di un sito qualsiasi', 'Servirebbe un computer quantistico acceso in diretta'],
+    'Una voce resta una voce. Con p · q uguale al numero RSA-2048 la fattorizzazione sarebbe provata; senza fattori non c\'è nessuna prova.');
+  sc(8, 'Che cosa ha accelerato davvero il record di fattorizzazione del 2026 (da 829 a 896 bit)?', 'Le GPU e il software scritto con l\'aiuto dell\'IA, con lo stesso algoritmo del 2020',
+    ['Un nuovo algoritmo matematico inventato dall\'IA', 'Un computer quantistico con l\'algoritmo di Shor', 'Una debolezza trovata nel padding OAEP'],
+    'Il crivello dei campi di numeri è lo stesso del 2020: è cambiato l\'hardware (GPU) e il modo di scrivere il programma, non la matematica.');
 
   /* ---------- Modulo 9: crittografia ibrida, firme, certificati ---------- */
   sc(9, 'Nella crittografia ibrida, che cosa fa RSA e che cosa fa AES?', 'RSA cifra la chiave di sessione, AES cifra i dati',
