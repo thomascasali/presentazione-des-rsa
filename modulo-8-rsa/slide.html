@@ -297,6 +297,33 @@ const COSTI = (() => {
   });
 })();
 
+/* reticolo 2D: griglia storta di punti, un bersaglio con rumore e il punto più vicino (calcolato, non scelto a mano) */
+const RETICOLO = (() => {
+  const B1 = [58, 9], B2 = [15, 46], O = [20, 14];
+  const pt = (i, j) => [O[0] + i * B1[0] + j * B2[0], O[1] + i * B1[1] + j * B2[1]];
+  const punti = [];
+  for (let i = -2; i <= 7; i++) for (let j = -2; j <= 6; j++) { const [x, y] = pt(i, j); if (x >= 10 && x <= 350 && y >= 10 && y <= 190) punti.push({ i, j, x, y }); }
+  const origine = pt(3, 2), bersaglio = [origine[0] + 13, origine[1] - 9];
+  const vicino = punti.reduce((m, p) => Math.hypot(p.x - bersaglio[0], p.y - bersaglio[1]) < Math.hypot(m.x - bersaglio[0], m.y - bersaglio[1]) ? p : m);
+  return { punti, bersaglio, vicino };
+})();
+
+function Reticolo() {
+  const { punti, bersaglio, vicino } = RETICOLO;
+  const alone = { paintOrder: 'stroke', stroke: 'var(--bg-card)', strokeWidth: 5, strokeLinejoin: 'round' };
+  return (
+    <svg viewBox="0 0 360 200" role="img" aria-label="Un reticolo di punti in due dimensioni, con un punto bersaglio spostato dal rumore e il punto del reticolo più vicino evidenziato" style={{ width: '100%', maxHeight: '100%', display: 'block' }}>
+      {punti.map(p => <circle key={p.i + ',' + p.j} cx={p.x} cy={p.y} r="3.5" fill="var(--text-muted)" />)}
+      <line x1={bersaglio[0]} y1={bersaglio[1]} x2={vicino.x} y2={vicino.y} stroke="var(--success-t)" strokeWidth="2" strokeDasharray="4 3" />
+      <circle cx={vicino.x} cy={vicino.y} r="9" fill="none" stroke="var(--success-t)" strokeWidth="3" />
+      <circle cx={vicino.x} cy={vicino.y} r="3.5" fill="var(--success-t)" />
+      <path d={'M' + bersaglio[0] + ' ' + (bersaglio[1] - 8) + ' l8 8 l-8 8 l-8 -8 z'} fill="var(--danger-t)" stroke="var(--bg-card)" strokeWidth="1.5" />
+      <text x={bersaglio[0] - 12} y={bersaglio[1] - 14} fontSize="13.5" fontWeight="700" fill="var(--danger-t)" textAnchor="end" style={alone}>bersaglio con rumore</text>
+      <text x={vicino.x - 14} y={vicino.y + 30} fontSize="13.5" fontWeight="700" fill="var(--success-t)" textAnchor="end" style={alone}>punto più vicino</text>
+    </svg>
+  );
+}
+
 /* ---------- le slide ---------- */
 
 const slides = [
@@ -526,14 +553,34 @@ const slides = [
           ] }}
           right={{ title: 'Cosa è verificato', icon: '✅', color: 'var(--success)', points: [
             'Nessuna fattorizzazione di RSA-2048 è stata pubblicata.',
-            'I crittografi interpellati non ci credono.',
             'Il record pubblico è RSA-896.',
+            'Il 2 dicembre 2026 la NSA ha scritto un avviso ufficiale (slide seguente). Non dice che RSA sia stato rotto.',
           ] }}
         />
-        <Box type="danger" title="Verdetto: NO">Una voce, anche se rilanciata da una persona famosa, resta una voce.</Box>
+        <Box type="warn" title="Verdetto">Nessuna rottura pubblica di RSA-2048. Ma il 2 dicembre 2026 la NSA segnala scoperte dell'IA non rese pubbliche (slide seguente).</Box>
       </div>
     ),
-    note: 'La voce mescola tre fatti veri: il record RSA-896, l\'attacco a HAWK e gli articoli di Anthropic sui reticoli. Messi insieme sembrano «l\'IA rompe la crittografia», ma nessuno dei tre riguarda RSA-2048. Una voce rilanciata da una persona famosa resta una voce. Domanda alla classe: «Cosa vi servirebbe per crederci?». Risposta attesa: i due fattori primi pubblicati. Chiunque può verificarli con una moltiplicazione: se p · q dà il numero RSA-2048, la fattorizzazione è vera. Senza fattori, nessuna prova.' },
+    note: 'A fine novembre la voce mescolava tre fatti veri: il record RSA-896, l\'attacco a HAWK e gli articoli di Anthropic sui reticoli. Nessuno dei tre riguarda RSA-2048, e nessuna fattorizzazione di RSA-2048 è stata pubblicata. Una voce rilanciata da una persona famosa resta una voce. Poi, il 2 dicembre 2026, è arrivato un avviso ufficiale della NSA: la situazione è cambiata, e la vediamo nella slide seguente. Il verdetto quindi è sfumato: nessuna rottura pubblica, ma una segnalazione ufficiale di scoperte non pubbliche. Le indicazioni della NSA non dicono che RSA sia stato rotto. Domanda alla classe: «Cosa vi servirebbe per crederci?». Risposta attesa: i due fattori primi pubblicati. Chiunque può verificarli con una moltiplicazione: se p · q dà il numero RSA-2048, la fattorizzazione è vera. Senza fattori, nessuna prova pubblica.' },
+
+  { sezione: 'Sicurezza', titolo: '2 dicembre 2026: l\'avviso della NSA',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Grid cols={3} stretch>
+          <Card tone="danger"><h3>La NSA</h3><p className="small">Le aziende di IA più avanzate le hanno comunicato scoperte che toccano la sicurezza di alcuni sistemi crittografici in uso. Chiede di «accelerare immediatamente» il passaggio al post-quantistico. Dice che gli avversari raccolgono già dati cifrati per leggerli in futuro.</p></Card>
+          <Card tone="info"><h3>Le aziende</h3><p className="small">Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI e Oracle «sostengono con forza» la migrazione agli standard del NIST «il prima possibile». Non dicono chi ha fatto le scoperte né quali sono: non sono pubbliche.</p></Card>
+          <Card tone="success"><h3>Il governo</h3><p className="small">NSA, CISA e Office of the National Cyber Director dicono insieme che questi progressi «non rappresentano una minaccia immediata e diffusa».</p></Card>
+        </Grid>
+        <Box type="warn" title="Applichiamo la lista di controllo">
+          <ul>
+            <li><b>Fonte primaria</b>: sì, la NSA.</li>
+            <li><b>Risultati verificabili</b>: no, non sono pubblici.</li>
+            <li><b>Esperti</b>: il governo stesso parla di minaccia non immediata; i dettagli non sono ancora verificabili da fuori.</li>
+          </ul>
+          <p><b>Conclusione</b>: non si sa cosa sia stato scoperto, ma tutti dicono di migrare adesso.</p>
+        </Box>
+      </div>
+    ),
+    note: 'Fatti del 2 dicembre 2026. La NSA scrive che le aziende di IA più avanzate hanno comunicato al governo, in modo responsabile, «scoperte recenti che impattano la sicurezza di alcuni sistemi crittografici in uso». Chiede ai sistemi di sicurezza nazionale di «accelerare immediatamente» la migrazione. Le indicazioni non dicono che RSA sia stato rotto; come soluzione temporanea suggeriscono chiavi più grandi, per esempio RSA a 3072 bit. Il CEO di Cloudflare, Matthew Prince, ha scritto di considerare a rischio tutto ciò che usa RSA o le curve ellittiche e di chiamare il post-quantistico «forse, più correttamente, post-IA»; Cloudflare ha anticipato al 2027 la sua migrazione completa. Non è noto se l\'avviso riguardi gli articoli di Anthropic sui reticoli del 30 novembre 2026: non fate collegamenti che le fonti non fanno. Le scoperte non sono pubbliche, quindi non possiamo verificarle: lo diciamo apertamente. Domanda alla classe: «Perché si chiede di migrare se non c\'è una minaccia immediata?». Risposta: raccogli oggi, decifra domani. Chi registra dati cifrati adesso li potrà leggere quando la crittografia sarà rotta, e la migrazione richiede anni.' },
 
   { sezione: 'Sicurezza', titolo: 'Quanto manca a 2048 bit',
     contenuto: () => (
@@ -550,10 +597,10 @@ const slides = [
           ))}
         </div>
         <p className="small muted">Costo relativo rispetto a RSA-896 = 1, su scala logaritmica: ogni tacca è un fattore 10 in più.</p>
-        <Box type="warn" title="Il conto">30 GPU-anni × 35 miliardi ≈ mille miliardi di GPU-anni. L'IA ha accelerato il lavoro portando il software su GPU, ma non ha cambiato la matematica. RSA-1024 va dismesso, RSA-2048 regge.</Box>
+        <Box type="warn" title="Il conto">30 GPU-anni × 35 miliardi ≈ mille miliardi di GPU-anni. L'IA ha accelerato il lavoro portando il software su GPU, ma non ha cambiato la matematica. RSA-1024 va dismesso. RSA-2048 regge, per quanto si sa pubblicamente.</Box>
       </div>
     ),
-    note: 'Stima euristica del crivello dei campi di numeri: L = exp((64/9)^(1/3) · (ln n)^(1/3) · (ln ln n)^(2/3)), con ln n = bit · ln 2. I valori sono rapporti rispetto a RSA-896 (calcolati con Node). RSA-768 circa 0,025; RSA-250 (829 bit) circa 0,15; RSA-260 (862 bit) circa 0,39; RSA-896 = 1; RSA-1024 circa 30 volte; RSA-2048 circa 35 miliardi di volte. È una stima: ignora le costanti e la memoria necessaria, che per 2048 bit sarebbe un ostacolo in più. Messaggio: l\'IA ha velocizzato il lavoro (software su GPU), non ha cambiato la matematica. 30 GPU-anni × 35 miliardi sono circa mille miliardi di GPU-anni.' },
+    note: 'Stima euristica del crivello dei campi di numeri: L = exp((64/9)^(1/3) · (ln n)^(1/3) · (ln ln n)^(2/3)), con ln n = bit · ln 2. I valori sono rapporti rispetto a RSA-896 (calcolati con Node). RSA-768 circa 0,025; RSA-250 (829 bit) circa 0,15; RSA-260 (862 bit) circa 0,39; RSA-896 = 1; RSA-1024 circa 30 volte; RSA-2048 circa 35 miliardi di volte. È una stima: ignora le costanti e la memoria necessaria, che per 2048 bit sarebbe un ostacolo in più. Messaggio: l\'IA ha velocizzato il lavoro (software su GPU), non ha cambiato la matematica nota. 30 GPU-anni × 35 miliardi sono circa mille miliardi di GPU-anni. La conclusione vale per quanto si sa pubblicamente: l\'avviso della NSA del 2 dicembre 2026 parla di scoperte non pubbliche, che questo conto non può includere.' },
 
   { sezione: 'Sicurezza', titolo: 'Cosa ha fatto davvero l\'IA in crittografia',
     contenuto: () => (
@@ -577,10 +624,10 @@ const slides = [
           <Card tone="info"><h3>3. Ripetibilità</h3><p className="small">Altri possono ripetere il risultato?</p></Card>
           <Card tone="info"><h3>4. Esperti indipendenti</h3><p className="small">Cosa dicono i crittografi che non hanno interessi in gioco?</p></Card>
         </Grid>
-        <Box type="warn" title="Il rischio vero, a lungo termine">È il computer quantistico, con il «raccogli oggi, decifra domani»: chi registra dati cifrati ora potrà leggerli in futuro. Per questo si migra al post-quantistico (ML-KEM): come si vede più avanti.</Box>
+        <Box type="warn" title="Il rischio vero: raccogli oggi, decifra domani">Chi registra dati cifrati ora potrà leggerli in futuro: con un computer quantistico, o con scoperte non ancora pubbliche, come segnala la NSA. Per questo si migra al post-quantistico (ML-KEM): come si vede più avanti.</Box>
       </div>
     ),
-    note: 'Lista di controllo da applicare a ogni titolo allarmante. Proponete la voce su RSA-2048 e fate fare il controllo agli studenti: fonte primaria assente, fattori non pubblicati, nessuna ripetizione, esperti scettici. Poi il rischio vero: «raccogli oggi, decifra domani» (harvest now, decrypt later) significa che dati cifrati e registrati adesso potrebbero essere decifrati tra anni, quando esisterà un computer quantistico abbastanza grande. Per i dati che devono restare segreti a lungo, la migrazione a ML-KEM comincia ora. Qui «oggi» è solo un modo di dire: nessun riferimento ad altre lezioni.' },
+    note: 'Lista di controllo da applicare a ogni titolo allarmante. Proponete la voce su RSA-2048 e fate fare il controllo agli studenti: fonte primaria assente, fattori non pubblicati, nessuna ripetizione. Poi applicatela all\'avviso della NSA della slide precedente: la fonte primaria c\'è, ma i risultati non sono verificabili e non si sa cosa sia stato scoperto. Questo non significa che l\'avviso vada ignorato: significa distinguere «non verificabile» da «falso». Poi il rischio vero: «raccogli oggi, decifra domani» (harvest now, decrypt later) significa che dati cifrati e registrati adesso potrebbero essere decifrati tra anni, quando esisterà un computer quantistico abbastanza grande. Per i dati che devono restare segreti a lungo, la migrazione a ML-KEM comincia ora, e dopo l\'avviso della NSA la sua urgenza è aumentata. Qui «oggi» è solo un modo di dire: nessun riferimento ad altre lezioni.' },
 
   { sezione: 'Sicurezza', titolo: 'Dimensioni consigliate',
     contenuto: () => (
@@ -624,12 +671,50 @@ const slides = [
       <div className="stack-lg">
         <Grid cols={2} stretch>
           <Card tone="info"><h3>L'algoritmo</h3><p className="small">Nel 1994 Peter Shor mostrò che un computer quantistico abbastanza grande potrebbe fattorizzare n in tempo polinomiale: RSA non reggerebbe.</p></Card>
-          <Card tone="accent"><h3>La situazione</h3><p className="small">I computer quantistici attuali sono lontanissimi dalle dimensioni richieste: le stime parlano di un numero enorme di qubit fisici corretti dagli errori. Nessuno rompe oggi RSA-2048.</p></Card>
+          <Card tone="accent"><h3>La situazione</h3><p className="small">I computer quantistici attuali sono lontanissimi dalle dimensioni richieste: le stime parlano di un numero enorme di qubit fisici corretti dagli errori. Nessun risultato pubblico rompe oggi RSA-2048.</p></Card>
         </Grid>
-        <Box type="tip" title="Cosa si fa">Il NIST ha standardizzato nel 2024 i primi algoritmi di crittografia post-quantistica (FIPS 203, 204, 205) e promuove la transizione graduale. Chi deve proteggere dati per molti anni inizia a pianificarla.</Box>
+        <Box type="tip" title="Cosa si fa">Il NIST ha standardizzato nel 2024 i primi algoritmi di crittografia post-quantistica (FIPS 203, 204, 205) e promuove la transizione. Dopo l'avviso della NSA del 2 dicembre 2026 l'invito è migrare subito. Le prossime due slide spiegano come.</Box>
       </div>
     ),
-    note: 'Tono misurato: la minaccia è reale in prospettiva ma non attuale. Shor (1994) riguarda fattorizzazione e logaritmo discreto: colpisce RSA, Diffie-Hellman e curve ellittiche. I cifrari simmetrici come AES sono toccati in modo molto più lieve. Standard NIST dell\'agosto 2024: ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205). Evitate previsioni su date precise.' },
+    note: 'Tono misurato: la minaccia è reale in prospettiva ma non attuale. Shor (1994) riguarda fattorizzazione e logaritmo discreto: colpisce RSA, Diffie-Hellman e curve ellittiche. I cifrari simmetrici come AES sono toccati in modo molto più lieve. Standard NIST dell\'agosto 2024: ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205). Evitate previsioni su date precise sui computer quantistici. Il tono dopo il 2 dicembre 2026 cambia: non si dice più «iniziate a pianificare», ma «migrate adesso», perché la migrazione richiede anni. Rimando alle due slide seguenti.' },
+
+  { sezione: 'Futuro', titolo: 'Crittografia post-quantistica: cambiare il problema difficile',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Grid cols={2} stretch>
+          <div className="stack">
+            <p>RSA si regge sulla <span className="hl">fattorizzazione</span>. Shor la risolverebbe in fretta con un computer quantistico.</p>
+            <p>Il post-quantistico usa un altro problema difficile: uno che, per quanto si sa, <span className="hl">nemmeno un computer quantistico</span> risolve in fretta.</p>
+            <p>Il più usato si chiama <span className="hl">reticolo</span>: una griglia di punti. Ti do un punto sporcato dal rumore: qual è il punto della griglia più vicino?</p>
+          </div>
+          <div className="stack">
+            <div className="sim" style={{ padding: '.4rem .6rem', width: '100%', maxWidth: '34rem', margin: '0 auto' }}><Reticolo /></div>
+            <p className="small muted" style={{ textAlign: 'center' }}>In 2 dimensioni è un gioco; con una griglia storta in centinaia di dimensioni diventa impraticabile.</p>
+          </div>
+        </Grid>
+        <Table head={['Standard NIST (agosto 2024)', 'A cosa serve', 'Su cosa si basa']} rows={[
+          ['ML-KEM (FIPS 203)', 'Scambiare una chiave segreta', 'Reticoli'],
+          ['ML-DSA (FIPS 204)', 'Firmare', 'Reticoli'],
+          ['SLH-DSA (FIPS 205)', 'Firmare', 'Funzioni di hash'],
+        ]} />
+      </div>
+    ),
+    note: 'Idea da far passare: non si cambia la chiave, si cambia il problema difficile. RSA è sicuro finché fattorizzare è lento; Shor lo renderebbe veloce su un computer quantistico. Gli algoritmi post-quantistici si appoggiano a problemi diversi, contro cui, per quanto si sa, nemmeno un computer quantistico ha un metodo rapido. Reticolo: una griglia regolare di punti. Se la griglia è «dritta» trovare il punto più vicino a un bersaglio sporcato dal rumore è facile; con una griglia storta in centinaia di dimensioni non si sa farlo in tempi ragionevoli. Nella figura il punto più vicino è calcolato davvero, non disegnato a occhio. Gli standard del NIST sono di agosto 2024: ML-KEM per lo scambio di chiavi, ML-DSA e SLH-DSA per le firme. ML-KEM e ML-DSA si basano sui reticoli; SLH-DSA si basa sulle funzioni di hash (idea diversa, per prudenza). Non entrate nei dettagli matematici: i reticoli non sono nel programma. Il 30 novembre 2026 gli articoli di Anthropic riguardavano reticoli strutturati (slide precedente): non è noto se l\'avviso della NSA li riguardi.' },
+
+  { sezione: 'Futuro', titolo: 'Post-quantistico in pratica (e perché adesso)',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Grid cols={3} stretch>
+          <Card tone="success"><h3>Già in uso</h3><p className="small"><b>Chrome</b>, dalla versione 131: HTTPS con scambio ibrido X25519 + ML-KEM-768. Lo supporta anche Cloudflare.</p><p className="small"><b>Signal</b>: PQXDH dal 2023.</p><p className="small"><b>iMessage</b>: PQ3 dal 2024.</p></Card>
+          <Card tone="warn"><h3>Il prezzo</h3><p className="small">Chiavi più grandi.</p><p className="small">Chiave pubblica ML-KEM-768: <b className="hl">1184 byte</b>. Modulo RSA-2048: <b className="hl">256 byte</b>.</p></Card>
+          <Card tone="info"><h3>L'ibrido: due lucchetti</h3><p className="small">Come la scatola con due lucchetti: uno classico e uno post-quantistico. Per aprirla bisogna romperli <b>entrambi</b>. Se uno si rompe, resta l'altro.</p></Card>
+        </Grid>
+        <Box type="danger" title="Perché adesso: raccogli oggi, decifra domani">
+          Chi registra dati cifrati oggi li potrà leggere quando la crittografia classica non basterà più. La migrazione richiede anni. Il 2 dicembre 2026 la NSA ha chiesto di accelerare. Il CEO di Cloudflare chiama il post-quantistico «forse, più correttamente, post-IA».
+        </Box>
+      </div>
+    ),
+    note: 'Il post-quantistico non è futuro: è già nel browser. Chrome dalla versione 131 (fine 2024) negozia di default in TLS lo scambio ibrido X25519 + ML-KEM-768; Cloudflare lo supporta. Signal usa PQXDH dal 2023, iMessage usa PQ3 dal 2024. Il prezzo: una chiave pubblica ML-KEM-768 è di 1184 byte, contro i 256 byte di un modulo RSA-2048: più byte da spedire a ogni connessione. Schema ibrido: si fanno insieme lo scambio classico (X25519) e quello post-quantistico (ML-KEM) e si combinano i due segreti. Analogia: la scatola con il doppio lucchetto del modulo 0, qui con due lucchetti di tipo diverso sulla stessa scatola; per leggere bisogna romperli entrambi. Così non si scommette tutto su un algoritmo giovane. Perché adesso: raccogli oggi, decifra domani (harvest now, decrypt later). Matthew Prince, CEO di Cloudflare, ha scritto di considerare a rischio tutto ciò che usa RSA o le curve ellittiche e di chiamare il post-quantistico «forse, più correttamente, post-IA»; Cloudflare ha anticipato al 2027 la sua migrazione completa. Come soluzione temporanea la NSA suggerisce chiavi più grandi, per esempio RSA a 3072 bit, ma la strada è il post-quantistico. Domanda alla classe: se una scoperta non è pubblica, perché conviene comunque migrare? Risposta: costa poco anticipare, e costa moltissimo scoprire in ritardo che i dati registrati erano leggibili.' },
 
   { sezione: 'Confronto', titolo: 'RSA e DES a confronto',
     contenuto: () => (

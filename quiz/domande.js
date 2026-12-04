@@ -272,10 +272,17 @@
     'RSA-896 è stato fattorizzato il 19 settembre 2026 (circa 30 GPU-anni); RSA-250 era il record fino al 2020. RSA-1024 e RSA-2048 non sono stati fattorizzati.');
   sc(8, 'Perché la voce «l’IA ha rotto RSA-2048» non è credibile? Che cosa servirebbe per verificarla?', 'Nessuna fattorizzazione è stata pubblicata: servirebbero i due fattori primi, che chiunque può moltiplicare per controllare',
     ['Basterebbe che l\'ha detto una persona famosa', 'Servirebbe la chiave privata di un sito qualsiasi', 'Servirebbe un computer quantistico acceso in diretta'],
-    'Una voce resta una voce. Con p · q uguale al numero RSA-2048 la fattorizzazione sarebbe provata; senza fattori non c\'è nessuna prova.');
+    'Una voce resta una voce. Con p · q uguale al numero RSA-2048 la fattorizzazione sarebbe provata; senza fattori non c\'è nessuna prova pubblica. Il 2 dicembre 2026 la NSA ha segnalato scoperte dell\'IA non rese pubbliche, ma senza dire che RSA sia stato rotto.');
   sc(8, 'Che cosa ha accelerato davvero il record di fattorizzazione del 2026 (da 829 a 896 bit)?', 'Le GPU e il software scritto con l\'aiuto dell\'IA, con lo stesso algoritmo del 2020',
     ['Un nuovo algoritmo matematico inventato dall\'IA', 'Un computer quantistico con l\'algoritmo di Shor', 'Una debolezza trovata nel padding OAEP'],
     'Il crivello dei campi di numeri è lo stesso del 2020: è cambiato l\'hardware (GPU) e il modo di scrivere il programma, non la matematica.');
+
+  sc(8, 'Che cosa cambia con la crittografia post-quantistica rispetto a RSA?', 'Si usa un altro problema matematico difficile (per esempio i reticoli), che nemmeno un computer quantistico risolve in fretta, per quanto si sa',
+    ['Si usano chiavi RSA più lunghe, che Shor non riesce a fattorizzare', 'Si cifra con una chiave segreta condivisa, senza chiave pubblica', 'Si usa lo stesso problema della fattorizzazione, ma su un computer più veloce'],
+    'RSA si regge sulla fattorizzazione, che Shor risolverebbe in fretta. ML-KEM e ML-DSA si basano sui reticoli; SLH-DSA sulle funzioni di hash.');
+  sc(8, 'Perché si chiede di migrare al post-quantistico adesso, anche se non c\'è una minaccia immediata?', 'Perché chi registra oggi dati cifrati può decifrarli in futuro, e la migrazione richiede anni',
+    ['Perché RSA-2048 è stato fattorizzato e i fattori sono pubblici', 'Perché le chiavi post-quantistiche sono più piccole e più veloci', 'Perché i computer quantistici attuali rompono già RSA-2048'],
+    'È il «raccogli oggi, decifra domani»: i dati con un valore lungo vanno protetti prima che serva. Il 2 dicembre 2026 la NSA ha chiesto di accelerare; le scoperte che ha citato non sono pubbliche.');
 
   /* ---------- Modulo 9: crittografia ibrida, firme, certificati ---------- */
   sc(9, 'Nella crittografia ibrida, che cosa fa RSA e che cosa fa AES?', 'RSA cifra la chiave di sessione, AES cifra i dati',
