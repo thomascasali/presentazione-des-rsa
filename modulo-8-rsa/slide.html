@@ -285,6 +285,18 @@ const PHP_CIFRA = mk([
   ['}', ''],
 ]);
 
+/* costi relativi del crivello (NFS), RSA-896 = 1, barre in scala logaritmica */
+const COSTI = (() => {
+  const L = bit => { const ln = bit * Math.LN2; return Math.exp(Math.cbrt(64 / 9) * Math.cbrt(ln) * Math.pow(Math.log(ln), 2 / 3)); };
+  const rif = L(896);
+  const fmt = v => v === 1 ? '1' : v >= 1e9 ? '×' + Math.round(v / 1e9) + ' miliardi' : v >= 10 ? '×' + Math.round(v) : v.toFixed(v < 0.1 ? 3 : 2).replace('.', ',');
+  const col = b => b <= 896 ? 'var(--info)' : b === 1024 ? 'var(--warn)' : 'var(--danger)';
+  return [['RSA-768', 768], ['RSA-250', 829], ['RSA-260', 862], ['RSA-896', 896], ['RSA-1024', 1024], ['RSA-2048', 2048]].map(([nome, b]) => {
+    const v = L(b) / rif;
+    return { nome, valore: fmt(v), larg: Math.max(2, (Math.log10(v) + 2) / 12.6 * 100), colore: col(b) };
+  });
+})();
+
 /* ---------- le slide ---------- */
 
 const slides = [
@@ -489,18 +501,86 @@ const slides = [
   { sezione: 'Sicurezza', titolo: 'I record di fattorizzazione',
     contenuto: () => (
       <div className="stack-lg">
-        <Table head={['Numero', 'Cifre', 'Bit', 'Fattorizzato']} rows={[
-          ['RSA-129', '129', '426', '1994'],
-          ['RSA-768', '232', '768', '2009'],
-          ['RSA-240', '240', '795', '2019'],
-          ['RSA-250', '250', '829', '2020'],
-          ['RSA-2048', '617', '2048', 'non fattorizzato'],
+        <Table hlRow={6} head={['Numero', 'Cifre', 'Bit', 'Quando e chi', 'Calcolo']} rows={[
+          ['RSA-129', '129', '426', '1994', ''],
+          ['RSA-768', '232', '768', '2009', ''],
+          ['RSA-240', '240', '795', '2019', ''],
+          ['RSA-250', '250', '829', '2020', 'circa 2.700 anni-core'],
+          ['RSA-260', '260', '862', '3 settembre 2026, Eric Lu (Cognition), crivello su GPU scritto con l\'agente Devin', 'circa 4.900 GPU-giorni'],
+          ['RSA-896', '270', '896', '19 settembre 2026, Stephen A. Weis (Anthropic), con l\'aiuto di Claude', 'circa 30 GPU-anni'],
+          ['RSA-2048', '617', '2048', 'non fattorizzato', ''],
         ]} />
-        <Box type="info" title="Per dare l'idea">La fattorizzazione di RSA-250 (2020) è costata circa 2700 anni-core di calcolo su tanti computer. Un RSA-2048 è molto più grande: la difficoltà cresce in modo rapidissimo con i bit.</Box>
-        <p className="small muted">Fonti: sfide RSA Laboratories; annunci dei team di ricerca (CADO-NFS, INRIA) per RSA-240 e RSA-250.</p>
+        <Box type="info" title="Settembre 2026: da 829 a 896 bit">Fermo dal 2020, in pochi giorni il record è salito di 67 bit grazie alle GPU e all'IA usata per scrivere il software. La matematica è la stessa del 2020: non c'è un algoritmo nuovo. RSA-896 ha usato fino a 2.048 GPU per circa 10 giorni, su capacità inutilizzata.</Box>
+        <p className="small muted">Fonti: sfide RSA Laboratories; annunci dei team di ricerca (CADO-NFS, INRIA) per i record fino al 2020; annunci di Eric Lu e di Stephen A. Weis per RSA-260 e RSA-896.</p>
       </div>
     ),
-    note: 'I dati sono quelli delle sfide pubbliche RSA: RSA-129 (1994, con la sfida lanciata da Martin Gardner nel 1977), RSA-768 (2009), RSA-240 (novembre 2019), RSA-250 (febbraio 2020, circa 2700 anni-core su processori Xeon Gold 6130 a 2,1 GHz). Non sono record assoluti per tutti i tipi di numeri, ma sono i traguardi usati come riferimento. Usate la tabella per mostrare che un salto di circa 60 bit (da RSA-768 a RSA-250) richiede un lavoro enorme.' },
+    note: 'RSA-129 (1994, sfida lanciata da Martin Gardner nel 1977), RSA-768 (2009), RSA-250 (febbraio 2020, circa 2.700 anni-core su processori Xeon Gold 6130; il precedente RSA-240 è del novembre 2019). RSA-260 (862 bit) è stato completato il 3 settembre 2026 da Eric Lu (Cognition) con un crivello su GPU sviluppato con l\'agente Devin, circa 4.900 GPU-giorni. RSA-896 (270 cifre, 896 bit) è stato completato il 19 settembre 2026 da Stephen A. Weis (Anthropic) con l\'aiuto di Claude: circa 30 GPU-anni, fino a 2.048 GPU per circa 10 giorni, su capacità inutilizzata. Punto da far notare: in un mese il record è passato da 829 a 896 bit. Il merito è dell\'hardware (GPU) e del software scritto con l\'IA, non di una matematica nuova. Il crivello dei campi di numeri è lo stesso. Non sono record per tutti i tipi di numeri, ma i traguardi usati come riferimento.' },
+
+  { sezione: 'Sicurezza', titolo: 'L\'IA ha rotto RSA-2048?',
+    contenuto: () => (
+      <div className="stack-lg">
+        <CompareTwo
+          left={{ title: 'Cosa si è detto', icon: '💬', color: 'var(--warn)', points: [
+            'A fine novembre 2026 sui social circola la voce che un laboratorio di IA abbia rotto RSA-2048.',
+            'Elon Musk la rilancia: «l\'ho sentito da più persone».',
+          ] }}
+          right={{ title: 'Cosa è verificato', icon: '✅', color: 'var(--success)', points: [
+            'Nessuna fattorizzazione di RSA-2048 è stata pubblicata.',
+            'I crittografi interpellati non ci credono.',
+            'Il record pubblico è RSA-896.',
+          ] }}
+        />
+        <Box type="danger" title="Verdetto: NO">Una voce, anche se rilanciata da una persona famosa, resta una voce.</Box>
+      </div>
+    ),
+    note: 'La voce mescola tre fatti veri: il record RSA-896, l\'attacco a HAWK e gli articoli di Anthropic sui reticoli. Messi insieme sembrano «l\'IA rompe la crittografia», ma nessuno dei tre riguarda RSA-2048. Una voce rilanciata da una persona famosa resta una voce. Domanda alla classe: «Cosa vi servirebbe per crederci?». Risposta attesa: i due fattori primi pubblicati. Chiunque può verificarli con una moltiplicazione: se p · q dà il numero RSA-2048, la fattorizzazione è vera. Senza fattori, nessuna prova.' },
+
+  { sezione: 'Sicurezza', titolo: 'Quanto manca a 2048 bit',
+    contenuto: () => (
+      <div className="stack-lg">
+        <div className="stack">
+          {COSTI.map(r => (
+            <div key={r.nome} className="row" style={{ alignItems: 'center' }}>
+              <span className="mono small" style={{ width: '9.5em', flex: '0 0 auto' }}>{r.nome}</span>
+              <div className="grow" style={{ background: 'var(--bg-light)', borderRadius: 6, height: 22 }}>
+                <div style={{ width: r.larg + '%', height: '100%', borderRadius: 6, background: r.colore }} />
+              </div>
+              <span className="mono small" style={{ width: '7.5em', flex: '0 0 auto', textAlign: 'right' }}>{r.valore}</span>
+            </div>
+          ))}
+        </div>
+        <p className="small muted">Costo relativo rispetto a RSA-896 = 1, su scala logaritmica: ogni tacca è un fattore 10 in più.</p>
+        <Box type="warn" title="Il conto">30 GPU-anni × 35 miliardi ≈ mille miliardi di GPU-anni. L'IA ha accelerato il lavoro portando il software su GPU, ma non ha cambiato la matematica. RSA-1024 va dismesso, RSA-2048 regge.</Box>
+      </div>
+    ),
+    note: 'Stima euristica del crivello dei campi di numeri: L = exp((64/9)^(1/3) · (ln n)^(1/3) · (ln ln n)^(2/3)), con ln n = bit · ln 2. I valori sono rapporti rispetto a RSA-896 (calcolati con Node). RSA-768 circa 0,025; RSA-250 (829 bit) circa 0,15; RSA-260 (862 bit) circa 0,39; RSA-896 = 1; RSA-1024 circa 30 volte; RSA-2048 circa 35 miliardi di volte. È una stima: ignora le costanti e la memoria necessaria, che per 2048 bit sarebbe un ostacolo in più. Messaggio: l\'IA ha velocizzato il lavoro (software su GPU), non ha cambiato la matematica. 30 GPU-anni × 35 miliardi sono circa mille miliardi di GPU-anni.' },
+
+  { sezione: 'Sicurezza', titolo: 'Cosa ha fatto davvero l\'IA in crittografia',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Grid cols={3} stretch>
+          <Card tone="info"><h3>HAWK · luglio 2026</h3><p className="small">Claude Mythos Preview trova un attacco migliore a uno schema di firma post-quantistico candidato al concorso NIST. Per HAWK-256 la fatica per trovare la chiave scende da 2<sup>64</sup> a 2<sup>38</sup>: la «forza» delle chiavi si dimezza. Non è in uso.</p><Chip color="success">impatto pratico: nessuno</Chip></Card>
+          <Card tone="accent"><h3>AES ridotto</h3><p className="small">Attacco a un AES-128 con 7 giri su 10, da 200 a 800 volte più veloce dei precedenti. Servono però 2<sup>105</sup> testi scelti: impraticabile. L'AES completo è intatto.</p><Chip color="success">impatto pratico: nessuno</Chip></Card>
+          <Card tone="info"><h3>Reticoli · 30 novembre 2026</h3><p className="small">Quattro articoli teorici di Anthropic, con dimostrazioni verificate al computer (Lean): un algoritmo quantistico per problemi su reticoli strutturati, la matematica di ML-KEM e ML-DSA. Nessun effetto alle dimensioni usate davvero. Di RSA non parlano.</p><Chip color="success">impatto pratico: nessuno</Chip></Card>
+        </Grid>
+        <Box type="tip" title="Il principio di Kerckhoffs al lavoro">Gli algoritmi sono pubblici e vengono messi alla prova, ora anche dall'IA, prima di essere usati.</Box>
+      </div>
+    ),
+    note: 'Tre risultati reali, nessuno pratico. HAWK: schema di firma a reticoli candidato al concorso NIST; l\'attacco abbassa lo sforzo stimato per HAWK-256 da 2^64 a 2^38, cioè dimezza i bit di sicurezza; lo schema non è in uso. AES: versione ridotta di AES-128 (7 giri su 10), attacco da 200 a 800 volte più veloce dei precedenti, ma con 2^105 testi scelti. Reticoli: quattro articoli teorici del 30 novembre 2026, con dimostrazioni verificate in Lean. Ogni risultato è costato circa 100.000 dollari di uso del modello. C\'è stata divulgazione responsabile agli autori e al NIST. Collegamento al principio di Kerckhoffs: la sicurezza sta nella chiave, non nel segreto dell\'algoritmo; per questo gli algoritmi pubblici si possono attaccare e migliorare prima dell\'uso.' },
+
+  { sezione: 'Sicurezza', titolo: 'Come leggere una notizia di crittografia',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Grid cols={2} stretch>
+          <Card tone="info"><h3>1. Fonte primaria</h3><p className="small">C'è un articolo o un annuncio del gruppo che ha fatto il lavoro?</p></Card>
+          <Card tone="info"><h3>2. Risultati verificabili</h3><p className="small">Sono pubblicati? Per RSA: i due fattori primi.</p></Card>
+          <Card tone="info"><h3>3. Ripetibilità</h3><p className="small">Altri possono ripetere il risultato?</p></Card>
+          <Card tone="info"><h3>4. Esperti indipendenti</h3><p className="small">Cosa dicono i crittografi che non hanno interessi in gioco?</p></Card>
+        </Grid>
+        <Box type="warn" title="Il rischio vero, a lungo termine">È il computer quantistico, con il «raccogli oggi, decifra domani»: chi registra dati cifrati ora potrà leggerli in futuro. Per questo si migra al post-quantistico (ML-KEM): come si vede più avanti.</Box>
+      </div>
+    ),
+    note: 'Lista di controllo da applicare a ogni titolo allarmante. Proponete la voce su RSA-2048 e fate fare il controllo agli studenti: fonte primaria assente, fattori non pubblicati, nessuna ripetizione, esperti scettici. Poi il rischio vero: «raccogli oggi, decifra domani» (harvest now, decrypt later) significa che dati cifrati e registrati adesso potrebbero essere decifrati tra anni, quando esisterà un computer quantistico abbastanza grande. Per i dati che devono restare segreti a lungo, la migrazione a ML-KEM comincia ora. Qui «oggi» è solo un modo di dire: nessun riferimento ad altre lezioni.' },
 
   { sezione: 'Sicurezza', titolo: 'Dimensioni consigliate',
     contenuto: () => (
