@@ -209,7 +209,7 @@
   vf(6, 'AES è una rete di Feistel come il DES.', false,
     'AES è una rete di sostituzione-permutazione.');
 
-  /* ---------- Modulo 7: matematica di RSA ---------- */
+  /* ---------- Modulo 7: RSA (matematica e RSA semplificato) ---------- */
   num(7, 'Calcola l\'inverso di 7 modulo 26.', function () { return C.inversoModulare(7, 26); },
     '7 · 15 = 105 = 4 · 26 + 1, quindi 7⁻¹ ≡ 15 (mod 26). Si trova con l\'algoritmo di Euclide esteso.');
   num(7, 'Calcola 7^5 mod 13.', function () { return C.potenzaModulare(7, 5, 13); },
@@ -235,80 +235,80 @@
   txt(7, 'Fattorizza 221: scrivi i due fattori primi in ordine crescente, separati da una virgola.', '13,17',
     '221 = 13 · 17. Con numeri di 2048 bit nessun computer classico riesce a fattorizzare.', 'Esempio di formato: 3,5');
 
-  /* ---------- Modulo 8: RSA ---------- */
-  num(8, 'Con p = 3 e q = 11 calcola n = p · q.', function () { return Number(C.rsa.genera(3n, 11n, 3n).n); },
+  /* ---------- (Modulo 7, seconda parte: RSA sull'esempio 3 × 11) ---------- */
+  num(7, 'Con p = 3 e q = 11 calcola n = p · q.', function () { return Number(C.rsa.genera(3n, 11n, 3n).n); },
     '3 · 11 = 33: è il modulo pubblico del nostro esempio.');
-  num(8, 'Con p = 3 e q = 11 calcola φ = (p − 1)(q − 1).', function () { return Number(C.rsa.genera(3n, 11n, 3n).phi); },
+  num(7, 'Con p = 3 e q = 11 calcola φ = (p − 1)(q − 1).', function () { return Number(C.rsa.genera(3n, 11n, 3n).phi); },
     'φ = 2 · 10 = 20. Si calcola solo conoscendo p e q.');
-  num(8, 'Con φ = 20 ed e = 3 trova d con la tabellina: 3 · d deve essere 1 in più di un multiplo di 20.', function () { return Number(C.rsa.genera(3n, 11n, 3n).d); },
+  num(7, 'Con φ = 20 ed e = 3 trova d con la tabellina: 3 · d deve essere 1 in più di un multiplo di 20.', function () { return Number(C.rsa.genera(3n, 11n, 3n).d); },
     'Tabellina del 3: 3, 6, 9, 12, 15, 18, 21. Il 21 è 20 + 1, quindi d = 7.');
-  num(8, 'Con chiave pubblica (e, n) = (3, 33) cifra la lettera I (I = 9).', function () { return Number(C.rsa.cifra(9n, C.rsa.genera(3n, 11n, 3n).pub)); },
+  num(7, 'Con chiave pubblica (e, n) = (3, 33) cifra la lettera I (I = 9).', function () { return Number(C.rsa.cifra(9n, C.rsa.genera(3n, 11n, 3n).pub)); },
     'c = 9³ mod 33: 729 = 22 · 33 + 3, quindi c = 3.');
-  num(8, 'Con chiave privata (d, n) = (7, 33) decifra c = 3.', function () { return Number(C.rsa.decifra(3n, C.rsa.genera(3n, 11n, 3n).priv)); },
+  num(7, 'Con chiave privata (d, n) = (7, 33) decifra c = 3.', function () { return Number(C.rsa.decifra(3n, C.rsa.genera(3n, 11n, 3n).priv)); },
     'm = 3⁷ mod 33: 2187 = 66 · 33 + 9, quindi m = 9, cioè la lettera I.');
-  sc(8, 'Con quale chiave si cifra un messaggio destinato a Bob, con RSA?', 'Con la chiave pubblica di Bob',
+  sc(7, 'Con quale chiave si cifra un messaggio destinato a Bob, con RSA?', 'Con la chiave pubblica di Bob',
     ['Con la chiave privata di Bob', 'Con la chiave privata di Alice', 'Con la chiave pubblica di Alice'],
     'Solo Bob, con la sua privata, può decifrare. Chiunque può cifrare con la pubblica.');
-  sc(8, 'Con quale chiave si firma un documento con RSA?', 'Con la chiave privata del firmatario',
+  sc(7, 'Con quale chiave si firma un documento con RSA?', 'Con la chiave privata del firmatario',
     ['Con la chiave pubblica del destinatario', 'Con la chiave pubblica del firmatario', 'Con una chiave di sessione'],
     'La verifica si fa con la chiave pubblica del firmatario: solo chi ha la privata può produrre una firma che torna.');
-  vf(8, 'In RSA i numeri primi p e q devono restare segreti.', true,
+  vf(7, 'In RSA i numeri primi p e q devono restare segreti.', true,
     'Chi conosce p e q calcola φ(n) e quindi d. La sicurezza sta nella difficoltà di fattorizzare n.');
-  vf(8, 'La firma digitale RSA nasconde il contenuto del documento.', false,
+  vf(7, 'La firma digitale RSA nasconde il contenuto del documento.', false,
     'La firma prova autore e integrità, ma il documento resta leggibile. Per la riservatezza si cifra.');
-  sc(8, 'Perché si firma l\'impronta (hash) del documento e non il documento intero?', 'RSA è lento e il documento può essere più lungo del modulo: l\'impronta ha lunghezza fissa',
+  sc(7, 'Perché si firma l\'impronta (hash) del documento e non il documento intero?', 'RSA è lento e il documento può essere più lungo del modulo: l\'impronta ha lunghezza fissa',
     ['L\'hash è segreto', 'Il documento non si può leggere', 'La chiave pubblica non lo accetta'],
     'Chi riceve ricalcola l\'impronta, applica la chiave pubblica alla firma e confronta i due risultati.');
-  sc(8, 'Perché «RSA da libro» (senza padding) è insicuro?', 'È deterministico: lo stesso messaggio dà sempre lo stesso cifrato; servono schemi con padding come OAEP',
+  sc(7, 'Perché «RSA da libro» (senza padding) è insicuro?', 'È deterministico: lo stesso messaggio dà sempre lo stesso cifrato; servono schemi con padding come OAEP',
     ['I numeri sono sempre troppo piccoli', 'Non usa il modulo n', 'Dipende dalla lunghezza della password'],
     'Nelle applicazioni reali si usano OAEP per cifrare e PSS per firmare.');
-  vf(8, 'Un computer quantistico di grandi dimensioni potrebbe rompere RSA con l\'algoritmo di Shor.', true,
+  vf(7, 'Un computer quantistico di grandi dimensioni potrebbe rompere RSA con l\'algoritmo di Shor.', true,
     'Shor fattorizza in tempo polinomiale: per questo si studiano algoritmi post-quantistici.');
-  sc(8, 'Quale modulo RSA è considerato il minimo attuale (sicurezza equivalente a 112 bit)?', '2048 bit',
+  sc(7, 'Quale modulo RSA è considerato il minimo attuale (sicurezza equivalente a 112 bit)?', '2048 bit',
     ['512 bit', '1024 bit', '256 bit'],
     'Secondo NIST SP 800-57: 1024 bit non è più accettabile, 2048 è il minimo, 3072 è consigliato per i nuovi sistemi (128 bit).');
-  sc(8, 'Qual è il record pubblico di fattorizzazione RSA, raggiunto nel settembre 2026?', 'RSA-896 (896 bit)',
+  sc(7, 'Qual è il record pubblico di fattorizzazione RSA, raggiunto nel settembre 2026?', 'RSA-896 (896 bit)',
     ['RSA-2048 (2048 bit)', 'RSA-1024 (1024 bit)', 'RSA-250 (829 bit)'],
     'RSA-896 è stato fattorizzato il 19 settembre 2026 (circa 30 GPU-anni); RSA-250 era il record fino al 2020. RSA-1024 e RSA-2048 non sono stati fattorizzati.');
-  sc(8, 'Perché la voce «l’IA ha rotto RSA-2048» non è credibile? Che cosa servirebbe per verificarla?', 'Nessuna fattorizzazione è stata pubblicata: servirebbero i due fattori primi, che chiunque può moltiplicare per controllare',
+  sc(7, 'Perché la voce «l’IA ha rotto RSA-2048» non è credibile? Che cosa servirebbe per verificarla?', 'Nessuna fattorizzazione è stata pubblicata: servirebbero i due fattori primi, che chiunque può moltiplicare per controllare',
     ['Basterebbe che l\'ha detto una persona famosa', 'Servirebbe la chiave privata di un sito qualsiasi', 'Servirebbe un computer quantistico acceso in diretta'],
     'Una voce resta una voce. Con p · q uguale al numero RSA-2048 la fattorizzazione sarebbe provata; senza fattori non c\'è nessuna prova pubblica. Il 2 dicembre 2026 la NSA ha segnalato scoperte dell\'IA non rese pubbliche, ma senza dire che RSA sia stato rotto.');
-  sc(8, 'Che cosa ha accelerato davvero il record di fattorizzazione del 2026 (da 829 a 896 bit)?', 'Le GPU e il software scritto con l\'aiuto dell\'IA, con lo stesso algoritmo del 2020',
+  sc(7, 'Che cosa ha accelerato davvero il record di fattorizzazione del 2026 (da 829 a 896 bit)?', 'Le GPU e il software scritto con l\'aiuto dell\'IA, con lo stesso algoritmo del 2020',
     ['Un nuovo algoritmo matematico inventato dall\'IA', 'Un computer quantistico con l\'algoritmo di Shor', 'Una debolezza trovata nel padding OAEP'],
     'Il crivello dei campi di numeri è lo stesso del 2020: è cambiato l\'hardware (GPU) e il modo di scrivere il programma, non la matematica.');
 
-  sc(8, 'Che cosa cambia con la crittografia post-quantistica rispetto a RSA?', 'Si usa un altro problema matematico difficile (per esempio i reticoli), che nemmeno un computer quantistico risolve in fretta, per quanto si sa',
+  sc(7, 'Che cosa cambia con la crittografia post-quantistica rispetto a RSA?', 'Si usa un altro problema matematico difficile (per esempio i reticoli), che nemmeno un computer quantistico risolve in fretta, per quanto si sa',
     ['Si usano chiavi RSA più lunghe, che Shor non riesce a fattorizzare', 'Si cifra con una chiave segreta condivisa, senza chiave pubblica', 'Si usa lo stesso problema della fattorizzazione, ma su un computer più veloce'],
     'RSA si regge sulla fattorizzazione, che Shor risolverebbe in fretta. ML-KEM e ML-DSA si basano sui reticoli; SLH-DSA sulle funzioni di hash.');
-  sc(8, 'Perché si chiede di migrare al post-quantistico adesso, anche se non c\'è una minaccia immediata?', 'Perché chi registra oggi dati cifrati può decifrarli in futuro, e la migrazione richiede anni',
+  sc(7, 'Perché si chiede di migrare al post-quantistico adesso, anche se non c\'è una minaccia immediata?', 'Perché chi registra oggi dati cifrati può decifrarli in futuro, e la migrazione richiede anni',
     ['Perché RSA-2048 è stato fattorizzato e i fattori sono pubblici', 'Perché le chiavi post-quantistiche sono più piccole e più veloci', 'Perché i computer quantistici attuali rompono già RSA-2048'],
     'È il «raccogli oggi, decifra domani»: i dati con un valore lungo vanno protetti prima che serva. Il 2 dicembre 2026 la NSA ha chiesto di accelerare; le scoperte che ha citato non sono pubbliche.');
 
-  /* ---------- Modulo 9: crittografia ibrida, firme, certificati ---------- */
-  sc(9, 'Nella crittografia ibrida, che cosa fa RSA e che cosa fa AES?', 'RSA cifra la chiave di sessione, AES cifra i dati',
+  /* ---------- Modulo 8: crittografia ibrida, firme, certificati ---------- */
+  sc(8, 'Nella crittografia ibrida, che cosa fa RSA e che cosa fa AES?', 'RSA cifra la chiave di sessione, AES cifra i dati',
     ['RSA cifra i dati, AES cifra la chiave pubblica', 'Entrambi cifrano i dati con la stessa chiave', 'RSA calcola l\'hash, AES firma'],
     'RSA è lento ma risolve la distribuzione; AES è velocissimo sui dati. Si scambia una chiave casuale e usa e getta.');
-  num(9, 'Quanti byte al massimo si cifrano con RSA a 2048 bit e padding OAEP-SHA256? (256 − 2·32 − 2)', 190,
+  num(8, 'Quanti byte al massimo si cifrano con RSA a 2048 bit e padding OAEP-SHA256? (256 − 2·32 − 2)', 190,
     '256 byte di modulo meno 2 volte la lunghezza dell\'hash (32) meno 2: 190 byte. La chiave AES (32 byte) ci sta, un documento no.');
-  vf(9, 'In TLS 1.3 il segreto di sessione viene trasportato cifrandolo con la chiave RSA del server.', false,
+  vf(8, 'In TLS 1.3 il segreto di sessione viene trasportato cifrandolo con la chiave RSA del server.', false,
     'In TLS 1.3 il segreto nasce da Diffie-Hellman effimero; la chiave del certificato serve per firmare.');
-  sc(9, 'Che cos\'è un hash come SHA-256?', 'Un\'impronta di lunghezza fissa da cui non si risale al dato; un solo carattere diverso ne cambia circa metà dei bit',
+  sc(8, 'Che cos\'è un hash come SHA-256?', 'Un\'impronta di lunghezza fissa da cui non si risale al dato; un solo carattere diverso ne cambia circa metà dei bit',
     ['Un cifrario con chiave segreta', 'Un modo per decifrare più in fretta', 'Una chiave pubblica abbreviata'],
     'Gli hash non sono cifrari: non hanno chiave e non si invertono. Servono per l\'integrità e per firmare.');
-  sc(9, 'A che cosa serve un certificato digitale?', 'A legare una chiave pubblica a un\'identità, con la firma di un\'autorità di certificazione',
+  sc(8, 'A che cosa serve un certificato digitale?', 'A legare una chiave pubblica a un\'identità, con la firma di un\'autorità di certificazione',
     ['A cifrare tutti i dati di una pagina', 'A sostituire la chiave privata', 'A calcolare l\'hash del sito'],
     'La chiave pubblica non è segreta, ma deve essere autentica: altrimenti un attaccante in mezzo può sostituirla (man-in-the-middle).');
-  vf(9, 'Una firma digitale garantisce integrità, autenticità e non ripudio, ma non la riservatezza.', true,
+  vf(8, 'Una firma digitale garantisce integrità, autenticità e non ripudio, ma non la riservatezza.', true,
     'Il documento firmato resta leggibile; per nasconderlo si cifra.');
-  sc(9, 'Che cosa viene salvato nel file known_hosts di SSH?', 'L\'impronta della chiave dei server già visitati',
+  sc(8, 'Che cosa viene salvato nel file known_hosts di SSH?', 'L\'impronta della chiave dei server già visitati',
     ['Le password degli utenti', 'La chiave privata del client', 'L\'elenco dei certificati revocati'],
     'Al primo accesso il client salva la chiave del server (trust on first use) e dalle volte successive la confronta.');
-  vf(9, 'Diffie-Hellman permette a due parti di accordarsi su un segreto senza trasmetterlo sul canale.', true,
+  vf(8, 'Diffie-Hellman permette a due parti di accordarsi su un segreto senza trasmetterlo sul canale.', true,
     'Si scambiano solo valori pubblici da cui i due ricavano lo stesso segreto, mentre un osservatore non può calcolarlo facilmente.');
-  sc(9, 'Perché non si cifra tutto il traffico direttamente con RSA?', 'RSA è lento e ha un limite di lunghezza del messaggio',
+  sc(8, 'Perché non si cifra tutto il traffico direttamente con RSA?', 'RSA è lento e ha un limite di lunghezza del messaggio',
     ['RSA non è sicuro', 'RSA non funziona con i file', 'La chiave pubblica è segreta'],
     'La soluzione è la cifratura ibrida: RSA o Diffie-Hellman per accordarsi sulla chiave, AES per i dati.');
-  sc(9, 'Quale debolezza principale ha il DES singolo?', 'La chiave troppo corta (56 bit): si prova con la forza bruta',
+  sc(8, 'Quale debolezza principale ha il DES singolo?', 'La chiave troppo corta (56 bit): si prova con la forza bruta',
     ['Troppe poche lettere nell\'alfabeto', 'La chiave è sempre pubblica', 'Si rompe con l\'analisi delle frequenze'],
     'Cesare cade con la forza bruta e le frequenze, Vigenère con Kasiski, il DES con la forza bruta sui 56 bit.');
 

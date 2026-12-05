@@ -8,7 +8,7 @@
 //   ERRORI   errori/avvisi in console e eccezioni di pagina; slide con scroll verticale a 1366x768 e 1920x1080;
 //            overflow orizzontale a 390x844 (tutte le pagine; per le slide, su ogni slide)
 //   AVVISI   link locali che non esistono ancora (non fanno fallire la verifica)
-// Si salta: node_modules, docente/, tests/, .git. React, Babel e Google Fonts arrivano dalla rete.
+// Si salta: node_modules, docente/, tests/, .git e le pagine di reindirizzamento (<meta name="reindirizza">). React, Babel e Google Fonts arrivano dalla rete.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 
@@ -61,6 +61,7 @@ const leggiSlide = () => ({
   const segnala = (liv, f, msg) => { console.log(`  ${liv === 'ERR' ? 'ERRORE' : 'avviso'}: ${msg}`); if (liv === 'ERR') nErrori++; else nAvvisi++; };
 
   for (const f of files) {
+    if (/<meta\s+name=["']reindirizza["']/i.test(fs.readFileSync(f, 'utf8'))) { console.log(`\n== ${rel(f)} (reindirizzamento, saltata)`); continue; }
     const nome = rel(f), eSlide = /^slide(-[a-z0-9-]+)?\.html$/.test(path.basename(f));
     console.log(`\n== ${nome}${eSlide ? ' (slide)' : ''}`);
     const link = new Set();

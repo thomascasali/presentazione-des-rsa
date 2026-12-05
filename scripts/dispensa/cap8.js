@@ -1,287 +1,212 @@
 const L = require('./lib');
-const { C, A, capitolo, sez, sub, p, ul, ol, m, ev, formula, tabella, ricorda, errore, nota, esempio, codice, codiceDa, domande, rimandi, it } = L;
+const { C, A, capitolo, sez, sub, p, ul, ol, m, ev, formula, tabella, ricorda, errore, nota, esempio, codice, codiceDa, domande, rimandi, it, raw } = L;
 
-const PHP_CHIAVI = `<?php
-function mcd(int $a, int $b): int {
-    while ($b !== 0) { [$a, $b] = [$b, $a % $b]; }
-    return $a;
-}
+module.exports = () => capitolo(8, 'Crittografia ibrida, firme e certificati',
+  'Come si mettono insieme cifrari simmetrici e RSA per costruire HTTPS, SSH e la firma digitale.', () => {
+  const R = C.rsa.genera(61, 53, 17);
+  const KBIT = '1010011010', KNUM = parseInt(KBIT, 2);
+  const KCIF = C.rsa.cifra(KNUM, R.pub);
+  if (C.rsa.decifra(KCIF, R.priv) !== BigInt(KNUM)) throw new Error('cap8: chiave di sessione');
+  const MSG = 'CIAO';
+  const enc = C.ecb(C.testoABit(MSG), KBIT, { cifrario: 'sdes' }).output;
+  const dec = C.bitATesto(C.ecb(enc, KBIT, { cifrario: 'sdes', decifra: true }).output);
+  if (dec !== MSG) throw new Error('cap8: sdes ecb');
+  const encHex = C.bitAHex(enc);
+  const hash = (t) => [...t].reduce((s, x) => s + x.charCodeAt(0), 0) % 256;
+  const DOC = 'PAGA 100', DOC2 = 'PAGA 900';
+  const H1 = hash(DOC), H2 = hash(DOC2);
+  const F = C.rsa.firma(H1, R.priv);
+  const okF = C.rsa.verifica(F, H1, R.pub), koF = C.rsa.verifica(F, H2, R.pub);
+  if (!okF || koF) throw new Error('cap8: firma');
+  const DH = { p: 23, g: 5, a: 6, b: 15 };
+  const modpow = (b, e, mm) => Number(C.potenzaModulare(BigInt(b), BigInt(e), BigInt(mm)));
+  const Aa = modpow(DH.g, DH.a, DH.p), Bb = modpow(DH.g, DH.b, DH.p);
+  const sA = modpow(Bb, DH.a, DH.p), sB = modpow(Aa, DH.b, DH.p);
+  if (sA !== sB) throw new Error('cap8: dh');
+  const COMANDI_SSH = codiceDa('modulo-8-ibrida/slide.html', 'COMANDI_SSH');
+  const SSH_AVVISO = codiceDa('modulo-8-ibrida/slide.html', 'SSH_AVVISO');
+  const OSSL = `# 1. Alice crea la coppia di chiavi RSA (una volta)
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out alice_priv.pem
+openssl pkey -in alice_priv.pem -pubout -out alice_pub.pem
 
-function inverso(int $e, int $phi): int {
-    [$r0, $r1] = [$phi, $e];
-    [$t0, $t1] = [0, 1];
-    while ($r1 !== 0) {
-        $q = intdiv($r0, $r1);
-        [$r0, $r1] = [$r1, $r0 - $q * $r1];
-        [$t0, $t1] = [$t1, $t0 - $q * $t1];
-    }
-    return (($t0 % $phi) + $phi) % $phi;   // t può essere negativo
-}
+# 2. Bob cifra il documento con una chiave di sessione casuale (AES)
+openssl rand -hex 32 > sessione.key
+openssl enc -aes-256-cbc -pbkdf2 -in documento.txt -out documento.enc -pass file:sessione.key
 
-function generaChiavi(int $p, int $q, int $e): array {
-    $n = $p * $q;
-    $phi = ($p - 1) * ($q - 1);
-    if (mcd($e, $phi) !== 1) { throw new InvalidArgumentException('e non è coprimo con phi'); }
-    $d = inverso($e, $phi);
-    return ['pub' => [$e, $n], 'priv' => [$d, $n]];
-}`;
-const PHP_CIFRA = `<?php
-// potenzaModulare() è quella del capitolo 7 (square-and-multiply)
-function cifra(int $m, array $pub): int {
-    return potenzaModulare($m, $pub[0], $pub[1]);      // c = m^e mod n
-}
+# 3. Bob cifra la sola chiave di sessione con la pubblica di Alice (RSA)
+openssl pkeyutl -encrypt -pubin -inkey alice_pub.pem -pkeyopt rsa_padding_mode:oaep -in sessione.key -out sessione.enc
 
-function decifra(int $c, array $priv): int {
-    return potenzaModulare($c, $priv[0], $priv[1]);    // m = c^d mod n
-}`;
+# 4. Alice recupera la chiave con la sua privata e decifra il documento
+openssl pkeyutl -decrypt -inkey alice_priv.pem -pkeyopt rsa_padding_mode:oaep -in sessione.enc -out sessione.key
+openssl enc -d -aes-256-cbc -pbkdf2 -in documento.enc -pass file:sessione.key
 
-module.exports = () => capitolo(8, 'RSA',
-  'Il cifrario a chiave pubblica: chiavi, cifratura, firma digitale e perché non si rompe.', () => {
-  // esempio principale: p = 3, q = 11, e = 3
-  const K = C.rsa.genera(3n, 11n, 3n);
-  if (K.n !== 33n || K.phi !== 20n || K.d !== 7n) throw new Error('cap8: chiavi 3/11');
-  const G = (x) => { const t = String(x); return t.length > 4 ? t.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') : t; };
-  const div = (a, n) => `${G(a)} = ${G(a / n)} × ${G(n)} + ${G(a % n)}`;
-  // d con la tabellina: primo multiplo di e che supera di uno un multiplo di phi
-  const tab = []; let dT = 0n;
-  for (let i = 1n; i <= K.phi; i++) { tab.push(K.e * i); if ((K.e * i) % K.phi === 1n) { dT = i; break; } }
-  if (dT !== K.d || tab[tab.length - 1] !== 21n || C.inversoModulare(K.e, K.phi) !== K.d) throw new Error('cap8: tabellina');
-  if (C.potenzaModulare(3n, 7n, 33n) !== 9n || 3n ** 7n !== 2187n || 2187n !== 66n * 33n + 9n) throw new Error('cap8: resto');
-  // la parola CIAO, lettera per lettera (A = 1 ... Z = 26)
-  const PAR = 'CIAO';
-  const LET = Array.from(PAR).map((l) => {
-    const mm = BigInt(l.charCodeAt(0) - 64), c = C.rsa.cifra(mm, K.pub);
-    return { l, m: mm, me: mm ** K.e, c, cd: c ** K.d, back: C.rsa.decifra(c, K.priv) };
-  });
-  if (LET.map((x) => x.c).join() !== '27,3,1,9' || LET.some((x) => x.back !== x.m || x.cd % K.n !== x.back)) throw new Error('cap8: CIAO');
-  if (LET[1].cd !== 2187n) throw new Error('cap8: 3^7');
-  const fissi = []; for (let mm = 1n; mm <= 26n; mm++) if (C.rsa.cifra(mm, K.pub) === mm) fissi.push(String.fromCharCode(64 + Number(mm)));
-  if (fissi.join(',') !== 'A,J,K,L,U,V,W') throw new Error('cap8: lettere fisse');
-  // le potenze di 2 per 33: alla 21 si torna a 2
-  const pot2 = Array.from({ length: 21 }, (_, i) => C.potenzaModulare(2n, BigInt(i + 1), K.n));
-  if (pot2[20] !== 2n || pot2[10] !== 2n || pot2[9] !== 1n || pot2[19] !== 1n) throw new Error('cap8: potenze di 2');
-  for (let mm = 1n; mm < K.n; mm++) if (C.potenzaModulare(mm, K.e * K.d, K.n) !== mm) throw new Error('cap8: alla 21 non si torna');
-  // firma: Bob firma B = 2
-  const MB = 2n, SB = C.rsa.firma(MB, K.priv);
-  if (SB !== 29n || MB ** K.d !== 128n || SB ** K.e !== 24389n || 24389n % K.n !== MB || !C.rsa.verifica(SB, MB, K.pub)) throw new Error('cap8: firma');
-  // attacco: fattorizzare 33
-  const ft = C.fattorizza(K.n);
-  if (ft.fattori.join() !== '3,11' || C.inversoModulare(K.e, (ft.fattori[0] - 1n) * (ft.fattori[1] - 1n)) !== K.d) throw new Error('cap8: attacco');
-  const cifre2048 = (1n << 2048n).toString().length;
-  const cifreRad = (1n << 1023n).toString().length;
-  // per approfondire: l'esempio con 61 e 53
-  const K2 = C.rsa.genera(61n, 53n, 17n);
-  const M2 = 65n, C2 = C.rsa.cifra(M2, K2.pub);
-  if (K2.n !== 3233n || K2.phi !== 3120n || K2.d !== 2753n || C2 !== 2790n || C.rsa.decifra(C2, K2.priv) !== M2) throw new Error('cap8: 61/53');
-  const pm2 = C.potenzaModularePassi(M2, K2.e, K2.n);
-  if (pm2.risultato !== C2) throw new Error('cap8: square-and-multiply');
-  const blocchi = ['0309', '0115'].map((b) => BigInt(b)), bc = blocchi.map((b) => C.rsa.cifra(b, K2.pub));
-  if (blocchi.some((b, i) => C.rsa.decifra(bc[i], K2.priv) !== b)) throw new Error('cap8: blocchi');
-  const KED2 = (K2.e * K2.d - 1n) / K2.phi;
-  // esercizi di fine capitolo: p = 5, q = 7, e = 5
-  const K3 = C.rsa.genera(5n, 7n, 5n), C3 = C.rsa.cifra(2n, K3.pub);
-  if (K3.n !== 35n || K3.phi !== 24n || K3.d !== 5n || C3 !== 32n || C.rsa.decifra(C3, K3.priv) !== 2n) throw new Error('cap8: esercizi');
+# 5. Firma e verifica (SHA-256 e RSA)
+openssl dgst -sha256 -sign alice_priv.pem -out documento.sig documento.txt
+openssl dgst -sha256 -verify alice_pub.pem -signature documento.sig documento.txt`;
   return [
-    sez('Il problema della chiave condivisa'),
-    p('Con un cifrario simmetrico mittente e destinatario hanno <b>la stessa chiave</b>. Ma come se la scambiano, se il canale non è sicuro? Ci sono due problemi: distribuire la chiave in modo sicuro, e gestire un numero di chiavi che cresce con il quadrato delle persone (n(n−1)/2, come si è visto nel capitolo 0: 4950 chiavi per 100 persone). La soluzione di RSA: due chiavi diverse, una pubblica e una privata.'),
-
-    sez('Come nasce la chiave pubblica'),
-    tabella(['Anno', 'Evento'], [
-      ['1973', 'Clifford Cocks, al GCHQ britannico, ideò un sistema equivalente a RSA. Rimase segreto fino al 1997.'],
-      ['1976', 'Diffie e Hellman (con Merkle) pubblicano «New Directions in Cryptography»: scambio di chiavi su canale pubblico.'],
-      ['1977', 'Rivest, Shamir e Adleman, al MIT, inventano RSA. Descrizione formale nel 1978.'],
-      ['2000', 'Scade il brevetto statunitense di RSA: l\'algoritmo diventa libero.'],
+    sez('Due famiglie, due difetti'),
+    tabella(['', 'Simmetrica (DES, AES)', 'Asimmetrica (RSA)'], [
+      ['Chiavi', 'Una sola per cifrare e decifrare', 'Coppia: pubblica per cifrare, privata per decifrare'],
+      ['Velocità', 'Molto veloce, anche in hardware', 'Lenta e adatta solo a dati piccoli (meno di n)'],
+      ['Problema', 'Come si scambia la chiave in sicurezza? Per n persone servono n(n−1)/2 chiavi', 'Nessun segreto da scambiare prima; ogni utente ha una sola coppia'],
     ]),
-    p('RSA sono le iniziali dei tre autori: Rivest, Shamir, Adleman. Diffie e Hellman propongono l\'idea e un metodo per accordarsi su una chiave; RSA è il primo cifrario a chiave pubblica pubblicato che serve anche per cifrare e firmare.'),
+    tabella(['Persone', 'Chiavi simmetriche', 'Coppie RSA'], [10, 100, 1000].map((n) => [String(n), it(n * (n - 1) / 2), String(n)]), { mono: true, center: true }),
 
-    sez('Due chiavi: una pubblica, una privata'),
-    p('Bob genera le due chiavi e pubblica la chiave pubblica. Alice cifra il messaggio con la pubblica di Bob; il messaggio cifrato circola in chiaro sulla rete; solo Bob lo decifra con la sua privata.'),
+    sez('L\'idea: RSA per la chiave, AES per i dati'),
+    p('La soluzione è usare i due sistemi insieme. Si genera una <b>chiave di sessione</b> casuale e usa-e-getta; RSA cifra soltanto quella chiave (pochi byte, quindi il costo è trascurabile); il cifrario simmetrico (AES, o DES nei nostri esempi didattici) cifra tutti i dati, con velocità di centinaia di MB al secondo su un PC. La chiave cifrata viaggia insieme ai dati cifrati.'),
+    p('Con RSA a 2048 bit e padding OAEP-SHA256 si possono cifrare al massimo 190 byte: la chiave AES (32 byte) ci sta di sicuro, un documento no.'),
+    esempio('Alice e Bob con numeri piccoli', [
+      p(`Alice ha la coppia RSA dei capitoli precedenti: pubblica (e = ${R.e}, n = ${R.n}), privata d = ${R.d}. Bob vuole mandarle il messaggio «${MSG}». Come cifrario simmetrico usiamo S-DES, che ha una chiave di 10 bit (quindi un numero minore di n).`),
+      tabella(['Passo', 'Chi', 'Che cosa'], [
+        ['1', 'Alice', `Crea la coppia di chiavi RSA e pubblica la chiave pubblica (${R.e}, ${R.n}).`],
+        ['2', 'Bob', `Inventa una chiave di sessione casuale: ${KBIT} (in decimale ${KNUM}).`],
+        ['3', 'Bob', `Cifra la chiave di sessione con la pubblica di Alice: c = ${KNUM}^${R.e} mod ${R.n} = ${KCIF}.`],
+        ['4', 'Bob', `Cifra i dati con S-DES e la chiave di sessione: «${MSG}» → ${encHex} (esadecimale).`],
+        ['5', 'Bob', `Invia ad Alice la chiave cifrata (${KCIF}) e i dati cifrati (${encHex}).`],
+        ['6', 'Alice', `Con la sua privata ricava la chiave: ${KCIF}^${R.d} mod ${R.n} = ${C.rsa.decifra(KCIF, R.priv)} (cioè ${KBIT}).`],
+        ['7', 'Alice', `Decifra i dati con la chiave di sessione e legge «${dec}».`],
+      ], { mono: false }),
+      p('Eve vede passare solo numeri senza senso: la chiave di sessione cifrata e i dati cifrati. Per leggerli dovrebbe rompere RSA o provare le chiavi del cifrario simmetrico.'),
+    ].join('')),
+
+    sez('Hash: l\'impronta digitale di un dato'),
+    p('Una <b>funzione hash</b> trasforma un dato di qualunque lunghezza in un\'impronta di lunghezza fissa. Le proprietà che servono sono tre:'),
     ul([
-      '<b>Il lucchetto aperto</b>: la chiave pubblica è un lucchetto aperto. Chiunque può chiuderlo, solo Bob ha la chiave per riaprirlo.',
-      '<b>Condizione</b>: dalla chiave pubblica non deve essere possibile ricavare quella privata (se non con un lavoro impraticabile).',
+      '<b>Lunghezza fissa</b>: SHA-256 dà sempre 256 bit, qualunque sia il dato.',
+      '<b>Un solo verso</b>: dall\'impronta non si risale al testo.',
+      '<b>Effetto valanga</b>: un carattere diverso cambia circa metà dei bit dell\'impronta.',
     ]),
+    nota(`Nei nostri esempi numerici usiamo un hash <i>giocattolo</i>: la somma dei codici dei caratteri modulo 256. Non è sicuro (serve solo a far tornare i conti con n = 3233). Per «${DOC}» vale ${H1}, per «${DOC2}» vale ${H2}. Nella realtà si usa SHA-256.`, 'Hash giocattolo'),
 
-    sez('Il resto della divisione'),
-    p('Per RSA serve un solo calcolo nuovo, e lo fai già con l\'orologio: sono le 10, tra 5 ore non sono le 15 ma le 3. Hai tenuto il <b>resto</b> della divisione per 12 (15 = 1 × 12 + 3). Si scrive <b>15 mod 12 = 3</b>.'),
-    p(`In RSA si fa lo stesso, con un numero n al posto di 12. Per esempio ${div(2187n, 33n)}, quindi ${ev('2187 mod 33 = 9')}. RSA usa solo due operazioni: <b>elevare a potenza</b> e <b>prendere il resto</b>. Il resto è sempre minore di n, quindi i numeri non scappano mai.`),
-
-    sez('Le chiavi di Bob, con un esempio a mano'),
-    p('Tutto il capitolo segue un solo esempio, abbastanza piccolo da farlo con la calcolatrice. Nella realtà p e q hanno più di 300 cifre. Bob prepara le chiavi in cinque passi.'),
-    tabella(['Passo', 'Che cosa fa Bob', 'Nell\'esempio'], [
-      ['1', 'Sceglie due numeri primi p e q e li tiene segreti', `p = 3, q = 11 (primi: ${C.isPrimo(3)}, ${C.isPrimo(11)})`],
-      ['2', 'Li moltiplica: n = p × q (pubblico)', `n = 3 × 11 = ${K.n}`],
-      ['3', 'Calcola φ = (p − 1) × (q − 1) (si legge «fi», segreto: serve conoscere p e q)', `φ = 2 × 10 = ${K.phi}`],
-      ['4', 'Sceglie e: un numero senza divisori in comune con φ', `e = ${K.e} (con ${K.phi} va bene; 2 e 5 no)`],
-      ['5', 'Trova d con la tabellina: e × d deve essere 1 in più di un multiplo di φ', `d = ${K.d}`],
+    sez('La firma digitale: RSA al contrario'),
+    p('Per firmare si <b>cifra l\'hash con la chiave privata</b>; chiunque verifica con la chiave pubblica.'),
+    esempio('firma di «' + DOC + '»', [
+      ol([
+        `Alice calcola l'hash del documento: «${DOC}» → ${H1}.`,
+        `Alice cifra l'hash con la sua chiave privata (è la formula della decifratura RSA usata al contrario): firma = ${H1}^${R.d} mod ${R.n} = ${ev(String(F))}. Invia documento e firma.`,
+        `Bob ricalcola l'hash di «${DOC}» (${H1}) e applica la chiave pubblica alla firma: ${F}^${R.e} mod ${R.n} = ${ev(String(C.potenzaModulare(F, R.e, R.n)))}. I due numeri coincidono: <b>firma valida</b>.`,
+        `Se Mallory cambia il documento in «${DOC2}», Bob ricalcola l'hash ${H2}, ma la firma restituisce ${H1}: non coincidono, <b>firma non valida</b>. Mallory non può rifare la firma perché non ha la chiave privata di Alice.`,
+      ]),
+    ].join('')),
+    sub('Che cosa garantisce una firma'),
+    tabella(['Garanzia', 'Perché'], [
+      ['Integrità', 'Se un bit del documento cambia, l\'hash non coincide più'],
+      ['Autenticità', 'Solo chi ha la chiave privata poteva produrre quella firma'],
+      ['Non ripudio', 'Il firmatario non può negare, perché la privata è solo sua'],
     ]),
-    p(`La tabellina del ${K.e}: ${tab.map((v, i) => `${K.e}×${i + 1} = ${v}`).join(', ')}. L'ultimo risultato, ${tab[tab.length - 1]} = ${K.phi} + 1, è 1 in più di un multiplo di ${K.phi}: quindi d = ${K.d}. Con e = 2 il passo 5 non funzionerebbe: 2 × d è sempre pari e non può valere 21, 41, 61…`),
-    ricorda(`<b>Chiave pubblica</b> (la vedono tutti): e = ${K.e}, n = ${K.n}. <b>Chiave privata</b> (solo Bob): d = ${K.d}, n = ${K.n}. Bob butta via ${K.p}, ${K.q} e ${K.phi}: gli bastano d e n.`, 'Le due chiavi'),
+    errore('La firma non nasconde il contenuto (il documento resta leggibile) e non dice <i>chi è</i> il proprietario della chiave pubblica: lo dimostra solo se sei sicuro che quella pubblica sia davvero di Alice.', 'Che cosa NON fa'),
 
-    sez('Cifrare: Alice scrive «CIAO»'),
-    formula(`Cifratura: <b>c = m<sup>e</sup> mod n</b> &nbsp;&nbsp;&nbsp; cioè: eleva alla ${K.e}, poi tieni il resto della divisione per ${K.n}`),
-    p('Le lettere diventano numeri: A = 1, B = 2, … Z = 26, tutti minori di 33. Alice usa soltanto la chiave pubblica di Bob: chiunque potrebbe fare lo stesso calcolo.'),
-    tabella(['Lettera', 'm', `m${'³'}`, 'Divisione per 33', 'Cifrato c'], LET.map((x) => [x.l, String(x.m), G(x.me), div(x.me, K.n), String(x.c)]), { mono: true, center: true }),
-    p(`Alice spedisce ${ev(LET.map((x) => x.c).join(' '))}.`),
-    errore(`Con numeri così piccoli alcune lettere non cambiano: ${fissi.join(', ')}. Inoltre ogni lettera dà sempre lo stesso numero: cifrare lettera per lettera è una <b>sostituzione monoalfabetica</b>, rompibile con le frequenze (capitolo 1). È un limite dell'esempio giocattolo.`),
-
-    sez('Decifrare: Bob ritrova «CIAO»'),
-    formula(`Decifratura: <b>m = c<sup>d</sup> mod n</b> &nbsp;&nbsp;&nbsp; cioè: eleva alla ${K.d}, poi tieni il resto della divisione per ${K.n}`),
-    tabella(['c', `c${'⁷'}`, 'Divisione per 33', 'Numero', 'Lettera'], LET.map((x) => [String(x.c), G(x.cd), div(x.cd, K.n), String(x.back), x.l]), { mono: true, center: true }),
-    p(`Per esempio ${m('3⁷ = 2187')}, e ${m(div(2187n, 33n))}: resto 9, cioè la lettera I (è il 2187 già visto). Chi intercetta ${LET.map((x) => x.c).join(' ')} conosce la chiave pubblica (${K.e} e ${K.n}), ma senza il ${K.d} non sa tornare indietro. Con numeri veri le potenze sarebbero enormi: il computer prende il resto a ogni passo (potenza modulare, nell'approfondimento).`),
-
-    sez('Perché si torna indietro'),
-    p(`Cifrare eleva alla ${K.e}, decifrare alla ${K.d}: in tutto si eleva alla ${K.e} × ${K.d} = ${K.e * K.d}. Prendiamo il numero 2 e scriviamo le sue potenze, tenendo sempre il resto per ${K.n}:`),
-    tabella(['Potenza', ...pot2.slice(0, 11).map((_, i) => String(i + 1))], [['Resto', ...pot2.slice(0, 11).map(String)]], { mono: true, center: true }),
-    tabella(['Potenza', ...pot2.slice(11).map((_, i) => String(i + 12))], [['Resto', ...pot2.slice(11).map(String)]], { mono: true, center: true }),
-    p(`Per il 2 il giro si chiude già alla potenza 10 (resto 1). In generale con il resto per ${K.n} le potenze si ripetono ogni <b>${K.phi}</b> passi, e per alcuni numeri anche prima. Per questo alla potenza <b>${K.e * K.d} = ${K.phi} + 1</b> si ritrova il numero di partenza: ${ev('2²¹ mod 33 = ' + pot2[20])}. Vale per tutti i numeri da 1 a 32 (controllato uno per uno).`),
-    ricorda(`Bob ha scelto d in modo che ${K.e} × ${K.d} sia 1 in più di un multiplo di ${K.phi}. Per questo cifrare e decifrare si annullano. E solo chi conosce p e q può calcolare ${K.phi}. Perché proprio ${K.phi} = (3 − 1) × (11 − 1)? È un teorema di Eulero: nell'approfondimento.`, 'Il trucco'),
-
-    sez('La firma digitale: stesse chiavi, ruoli invertiti'),
-    p('Se si applica la chiave <b>privata</b> al messaggio, chiunque può controllare il risultato con la chiave <b>pubblica</b>. Solo chi possiede d può produrre una firma che la chiave pubblica verifica: è la prova dell\'autore e dell\'integrità.'),
-    tabella(['Passo', 'Operazione', 'Chiave'], [
-      ['Firma', 's = m^d mod n', 'privata'],
-      ['Invio', '(messaggio m, firma s)', ''],
-      ['Verifica', 's^e mod n', 'pubblica'],
-      ['Esito', 'se è uguale a m, la firma è autentica', ''],
-    ]),
-    p(`Bob firma la lettera B = ${MB}: ${MB}${'⁷'} = ${MB ** K.d}, e ${m(div(MB ** K.d, K.n))}, quindi la firma è ${ev(String(SB))}. Chiunque verifica: ${SB}${'³'} = ${G(SB ** K.e)}, e ${m(div(SB ** K.e, K.n))}, quindi ${ev(String(C.potenzaModulare(SB, K.e, K.n)))}, cioè B. Se qualcuno modifica m, la verifica fallisce. Funziona per lo stesso motivo di prima: in tutto si eleva alla ${K.e * K.d}.`),
-    sub('Si firma l\'impronta, non il documento'),
-    p('Firmare direttamente un documento lungo richiederebbe molti blocchi RSA, lenti. Si firma invece una sua <b>impronta</b> (hash) di lunghezza fissa. Chi riceve ricalcola l\'impronta, applica la chiave pubblica alla firma e confronta i due risultati (capitolo 9).'),
-    sub('Chi può fare cosa'),
-    tabella(['Obiettivo', 'Chi opera', 'Chiave usata', 'Chi controlla', 'Chiave usata'], [
-      ['Riservatezza (cifrare)', 'Mittente', 'Pubblica del destinatario', 'Destinatario (decifra)', 'Privata del destinatario'],
-      ['Autenticità (firmare)', 'Autore', 'Privata dell\'autore', 'Chiunque (verifica)', 'Pubblica dell\'autore'],
-    ]),
-    p('Tutti possono cifrare per Bob e verificare le firme di Bob: serve solo la sua chiave pubblica. Solo Bob può decifrare i messaggi per Bob e firmare a nome di Bob: serve la sua chiave privata. Cifrare e firmare si possono combinare: firma con la propria privata e cifra con la pubblica del destinatario.'),
-
-    sez('Sicurezza: fattorizzare n'),
-    p(`L'attaccante vede n = ${K.n} ed e = ${K.e}. Se fattorizza n ricava φ, poi d, e legge tutto. Con n = ${K.n} è immediato: dividendo per tentativi trova ${ev(ft.fattori.join(' × '))} dopo ${ft.tentativi} tentativi. Da lì φ = ${ft.fattori[0] - 1n} × ${ft.fattori[1] - 1n} = ${K.phi}, la tabellina del ${K.e} dà d = ${K.d}: la chiave privata, senza che Bob abbia fatto niente. Per numeri grandi d si trova con Euclide esteso (approfondimento).`),
-    sub('Con 2048 bit: un altro mondo'),
-    tabella(['', 'Esempio', 'RSA-2048'], [
-      ['Cifre di n', '2 (n = ' + K.n + ')', String(cifre2048)],
-      ['Divisioni per tentativi (circa √n/2)', String(ft.tentativi), 'circa 10^' + (cifreRad - 1)],
-    ], { mono: true }),
-    p(`Anche a un miliardo di miliardi (10^18) di divisioni al secondo servirebbero circa 10^${cifreRad - 19} secondi. L\'età dell\'universo è circa 4·10^17 secondi. Esistono algoritmi molto più rapidi della divisione per tentativi, ma restano impraticabili a questa dimensione.`),
-    sub('I record di fattorizzazione'),
-    tabella(['Numero', 'Cifre', 'Bit', 'Fattorizzato', 'Calcolo'], [
-      ['RSA-129', '129', '426', '1994', ''], ['RSA-768', '232', '768', '2009', ''], ['RSA-240', '240', '795', '2019', ''], ['RSA-250', '250', '829', '2020', '2.700 anni-core'],
-      ['RSA-260', '260', '862', '3 set. 2026', '4.900 GPU-giorni'], ['RSA-896', '270', '896', '19 set. 2026', '30 GPU-anni'], ['RSA-2048', '617', '2048', 'non fattorizzato', ''],
-    ], { mono: true, center: true }),
-    p('Fino al 2020 il record era RSA-250, costato circa 2700 anni-core di calcolo su tanti computer. Nel settembre 2026 il record è salito in poche settimane. RSA-260 (862 bit) è stato fattorizzato il 3 settembre 2026 da Eric Lu (Cognition) con un programma per GPU scritto con l\'agente Devin, in circa 4900 GPU-giorni. RSA-896 (896 bit, 270 cifre) è stato fattorizzato il 19 settembre 2026 da Stephen A. Weis (Anthropic) con l\'aiuto di Claude: circa 30 GPU-anni, fino a 2048 GPU per circa 10 giorni, su capacità inutilizzata. Il record pubblico oggi è quindi <b>RSA-896</b>. Un RSA-2048 è molto più grande: la difficoltà cresce in modo rapidissimo con i bit. Fonti: sfide RSA Laboratories; annunci dei team di ricerca per i record fino al 2020; annunci di Eric Lu e di Stephen A. Weis per RSA-260 e RSA-896.'),
-    sub('Cosa ha reso possibile il record'),
-    p('In settembre il record è passato da 829 a 896 bit. Il merito è dell\'<b>hardware</b> (le GPU) e del <b>software scritto con l\'aiuto dell\'IA</b>. Non c\'è una matematica nuova: l\'algoritmo è lo stesso del 2020, il crivello dei campi di numeri.'),
-    sub('L\'IA ha rotto RSA-2048?'),
-    p('A fine novembre 2026 sui social è circolata la voce che un laboratorio di IA avesse rotto RSA-2048, rilanciata anche da una persona molto famosa. La risposta, per quanto si sa pubblicamente, è <b>no</b>: nessuna fattorizzazione di RSA-2048 è stata pubblicata. Una voce, anche se rilanciata da un personaggio noto, resta una voce. La prova sarebbe semplice: basterebbero i <b>due fattori primi</b> pubblicati. Chiunque può moltiplicarli e controllare che il risultato sia proprio il numero RSA-2048. Senza i fattori non c\'è nessuna prova pubblica. Ma il 2 dicembre 2026 è arrivato un avviso ufficiale, descritto qui sotto: il verdetto è quindi <b>nessuna rottura pubblica di RSA-2048, ma scoperte dell\'IA non rese pubbliche segnalate dalla NSA</b>.'),
-    sub('2 dicembre 2026: l\'avviso della NSA'),
-    ul([
-      '<b>La NSA</b> scrive che le aziende di IA più avanzate le hanno comunicato, in modo responsabile, «scoperte recenti che impattano la sicurezza di alcuni sistemi crittografici in uso». Chiede ai sistemi di sicurezza nazionale di «accelerare immediatamente» il passaggio al post-quantistico e aggiunge che gli avversari raccolgono già dati cifrati per decifrarli in futuro.',
-      '<b>Le aziende</b>: Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI e Oracle «sostengono con forza» la migrazione agli standard post-quantistici del NIST «il prima possibile». Non dicono chi abbia fatto le scoperte né quali siano: non sono pubbliche.',
-      '<b>Il governo</b>: una dichiarazione congiunta di NSA, CISA e Office of the National Cyber Director dice che questi progressi «non rappresentano una minaccia immediata e diffusa».',
-    ]),
-    p('Le indicazioni della NSA non dicono che RSA sia stato rotto. Come soluzione temporanea suggeriscono chiavi più grandi, per esempio RSA a 3072 bit. Il CEO di Cloudflare, Matthew Prince, ha scritto di considerare a rischio tutto ciò che usa RSA o le curve ellittiche e di chiamare il post-quantistico «forse, più correttamente, post-IA»; Cloudflare ha anticipato al 2027 la sua migrazione completa. Non è noto se l\'avviso riguardi gli articoli di Anthropic sui reticoli del 30 novembre 2026.'),
-    p('Applichiamo la lista di controllo (descritta più sotto): la <b>fonte primaria</b> c\'è; i <b>risultati verificabili</b> no, perché non sono pubblici; gli <b>esperti indipendenti</b> non servono per capire il tono, perché è lo stesso governo a parlare di minaccia non immediata. Conclusione: non si sa che cosa sia stato scoperto, ma tutti dicono di migrare adesso. Perché migrare se non c\'è una minaccia immediata? Perché si raccoglie oggi e si decifra domani, e la migrazione richiede anni.'),
-    sub('Quanto manca a 2048 bit'),
-    p('Con una stima del lavoro del crivello dei campi di numeri, e prendendo RSA-896 come unità, RSA-1024 costa circa 30 volte di più e RSA-2048 circa 35 miliardi di volte di più. Con 30 GPU-anni per RSA-896 si arriva a circa mille miliardi di GPU-anni. È una stima, ma basta per capire: l\'IA ha accelerato il lavoro portando il software sulle GPU, non ha cambiato la matematica. RSA-1024 va abbandonato. RSA-2048 regge, per quanto si sa pubblicamente: l\'avviso della NSA parla di scoperte non pubbliche, che questa stima non può includere.'),
-    sub('Cosa ha fatto davvero l\'IA in crittografia'),
-    ul([
-      '<b>HAWK</b> (luglio 2026): trovato un attacco migliore a uno schema di firma post-quantistico candidato al concorso NIST. Per HAWK-256 lo sforzo per trovare la chiave scende da 2<sup>64</sup> a 2<sup>38</sup>. Lo schema non è in uso.',
-      '<b>AES ridotto</b>: attacco a un AES-128 con 7 giri su 10, da 200 a 800 volte più veloce dei precedenti, ma servono 2<sup>105</sup> testi scelti: impraticabile. L\'AES completo è intatto.',
-      '<b>Reticoli</b> (30 novembre 2026): quattro articoli teorici, con dimostrazioni verificate al computer. Riguardano la matematica di ML-KEM e ML-DSA, senza effetti alle dimensioni usate davvero. Di RSA non parlano.',
-    ]),
-    p('Tre risultati reali, <b>impatto pratico: nessuno</b>. Il principio di Kerckhoffs al lavoro: gli algoritmi sono pubblici e vengono messi alla prova, ora anche dall\'IA, prima di essere usati.'),
-    sub('Come leggere una notizia di crittografia'),
+    sez('Di chi è questa chiave pubblica?'),
+    p('La chiave pubblica non è segreta, ma deve essere <b>autentica</b>. Un attaccante che si mette in mezzo (Mallory) può sostituirla: è l\'attacco <b>man-in-the-middle</b>.'),
     ol([
-      '<b>Fonte primaria</b>: c\'è un articolo o un annuncio del gruppo che ha fatto il lavoro?',
-      '<b>Risultati verificabili</b>: sono pubblicati? Per RSA: i due fattori primi.',
-      '<b>Ripetibilità</b>: altri possono ripetere il risultato?',
-      '<b>Esperti indipendenti</b>: che cosa dicono i crittografi che non hanno interessi in gioco?',
+      'Alice chiede la chiave pubblica di Bob; Mallory intercetta la richiesta.',
+      'Mallory risponde con la <i>sua</i> chiave pubblica; Alice crede che sia di Bob e conserva la vera pubblica di Bob per sé.',
+      'Alice cifra la chiave di sessione con la pubblica sbagliata: apre Mallory con la sua privata e conosce la chiave.',
+      'Mallory ricifra la chiave con la vera pubblica di Bob e la inoltra: legge e può modificare tutto, e nessuno dei due se ne accorge.',
     ]),
-    p('Il rischio vero è il «raccogli oggi, decifra domani»: chi registra dati cifrati ora potrà leggerli in futuro, con un computer quantistico o con scoperte non ancora pubbliche, come segnala la NSA. Per questo si migra al post-quantistico (ML-KEM), come spiegato nelle sezioni sull\'algoritmo di Shor e sulla crittografia post-quantistica.'),
-    sub('Dimensioni consigliate'),
-    tabella(['Modulo RSA', 'Sicurezza equivalente', 'Giudizio'], [
-      ['1024 bit', '80 bit', 'Non più accettabile'], ['2048 bit', '112 bit', 'Minimo attuale'], ['3072 bit', '128 bit', 'Consigliato per i nuovi sistemi'], ['7680 bit', '192 bit', 'Alta sicurezza'], ['15360 bit', '256 bit', 'Massima sicurezza (poco pratico)'],
-    ], { mono: true }),
-    p('Valori della raccomandazione NIST SP 800-57. «Sicurezza equivalente» indica un lavoro paragonabile alla forza bruta su una chiave simmetrica di quella lunghezza. Per avere la stessa sicurezza di AES a 128 bit serve una chiave RSA di 3072 bit: un motivo in più per usare RSA solo dove serve.'),
+    sub('Certificati e autorità di certificazione'),
+    p('Il rimedio è il <b>certificato</b> (standard X.509), un documento firmato che lega una chiave pubblica a un nome. Contiene:'),
+    ul(['il nome del soggetto (per esempio <span class="m">www.example.it</span>);', 'la sua <b>chiave pubblica</b>;', 'le date di inizio e fine validità;', 'chi l\'ha emesso;', 'la <b>firma</b> dell\'emittente.']),
+    p('Il certificato è firmato da una <b>autorità di certificazione</b> (CA). Le CA formano una <b>catena di fiducia</b>: la CA radice, le cui chiavi pubbliche sono già nel browser, firma una CA intermedia, che firma il certificato del sito. Il browser conosce in anticipo le chiavi pubbliche di poche CA radice: un certificato firmato da una CA fidata dimostra che quella chiave è del sito, e Mallory non può fabbricarne uno valido.'),
 
-    sez('RSA «da libro» è insicuro'),
-    p('Se a ogni messaggio corrisponde sempre lo stesso cifrato (RSA <b>deterministico</b>), l\'attaccante può provare tutti i messaggi possibili con la chiave pubblica e confrontare i risultati con il cifrato intercettato. Con messaggi di poche possibilità («sì» o «no») basta provarli tutti.'),
-    tabella(['Problemi dell\'RSA «da libro»', 'Rimedio: il padding'], [
-      ['Deterministico: stessa m, stesso c', '<b>OAEP</b> per cifrare: aggiunge casualità e struttura (RFC 8017)'],
-      ['Messaggi corti: se m^e < n basta una radice e-esima, senza modulo', '<b>PSS</b> per firmare (RFC 8017)'],
-      ['Malleabile: dai cifrati si costruiscono altri cifrati validi', 'Si usa sempre una libreria collaudata (OpenSSL), mai codice scritto a mano'],
-    ].map((r) => r.map((x) => L.raw(x)))),
-    errore('Il nostro RSA giocattolo è ottimo per capire, ma non va mai usato per proteggere dati reali: numeri piccoli, nessun padding.', 'Attenzione'),
-
-    sez('Il computer quantistico e l\'algoritmo di Shor'),
-    p('Nel 1994 Peter Shor mostrò che un computer quantistico abbastanza grande potrebbe fattorizzare n in tempo polinomiale: RSA non reggerebbe. I computer quantistici attuali sono però lontanissimi dalle dimensioni richieste (le stime parlano di un numero enorme di qubit fisici corretti dagli errori): nessun risultato pubblico rompe oggi RSA-2048. Il NIST ha standardizzato nel 2024 i primi algoritmi di crittografia post-quantistica (FIPS 203, 204, 205). Dopo l\'avviso della NSA del 2 dicembre 2026 l\'invito non è più pianificare, ma migrare subito: la sezione seguente spiega come.'),
-
-    sez('Crittografia post-quantistica'),
-    sub('Cambiare il problema difficile'),
-    p('RSA si regge sulla <b>fattorizzazione</b>, che l\'algoritmo di Shor risolverebbe in fretta su un computer quantistico. La crittografia post-quantistica non cambia la chiave: cambia il <b>problema difficile</b> su cui si appoggia. Usa problemi che, per quanto si sa, nemmeno un computer quantistico risolve in tempi ragionevoli.'),
-    p('Il più usato è quello dei <b>reticoli</b>. Un reticolo è una griglia regolare di punti. Si prende un punto vicino alla griglia, spostato un poco da un «rumore», e si chiede qual è il punto della griglia più vicino. In 2 dimensioni è un gioco: si vede a occhio. Con una griglia storta in centinaia di dimensioni diventa impraticabile, anche per un computer quantistico (per quanto si sa).'),
-    tabella(['Standard NIST (agosto 2024)', 'A cosa serve', 'Su cosa si basa'], [
-      ['ML-KEM (FIPS 203)', 'Scambiare una chiave segreta', 'Reticoli'],
-      ['ML-DSA (FIPS 204)', 'Firmare', 'Reticoli'],
-      ['SLH-DSA (FIPS 205)', 'Firmare', 'Funzioni di hash'],
+    sez('HTTPS: il protocollo TLS 1.3 in sintesi'),
+    p('TLS è il protocollo che protegge HTTPS (specifica: RFC 8446). Ecco la sintesi dell\'handshake, cioè dello scambio iniziale:'),
+    tabella(['Direzione', 'Messaggio'], [
+      ['Client → Server', 'ClientHello: algoritmi supportati, numero casuale, parte pubblica Diffie-Hellman'],
+      ['Server → Client', 'ServerHello: algoritmo scelto + parte pubblica DH del server'],
+      ['Server → Client (cifrato)', 'Certificate + CertificateVerify (firma con la chiave del certificato) + Finished'],
+      ['Client → Server (cifrato)', 'Finished (il client ha verificato catena, nome e firma)'],
+      ['Client ⇄ Server (cifrato)', 'Dati HTTP cifrati con la chiave simmetrica derivata (AES-GCM o ChaCha20-Poly1305)'],
     ]),
-    sub('Già in uso, e il prezzo'),
-    p('Il post-quantistico non è un progetto futuro. <b>Chrome</b>, dalla versione 131 (fine 2024), negozia di default in TLS lo scambio ibrido X25519 + ML-KEM-768, e Cloudflare lo supporta. <b>Signal</b> usa PQXDH dal 2023; <b>iMessage</b> usa PQ3 dal 2024. Il prezzo sono le chiavi più grandi: una chiave pubblica ML-KEM-768 è di 1184 byte, contro i 256 byte di un modulo RSA-2048.'),
-    sub('Lo schema ibrido: due lucchetti'),
-    p('Come nella scatola con il doppio lucchetto del capitolo 0, la scatola ha due lucchetti di tipo diverso: uno classico (X25519) e uno post-quantistico (ML-KEM). I due segreti si combinano: per leggere bisogna rompere <b>entrambi</b>. Se l\'algoritmo nuovo, ancora giovane, avesse un difetto, resta la protezione di quello classico; se il classico cadesse, resta quella post-quantistica.'),
-    sub('Perché adesso'),
-    p('Chi registra oggi dati cifrati potrà leggerli in futuro («raccogli oggi, decifra domani»), e cambiare i sistemi richiede anni. Per questo la NSA, il 2 dicembre 2026, ha chiesto di accelerare, anche se la minaccia non è immediata. Il CEO di Cloudflare chiama il post-quantistico «forse, più correttamente, post-IA».'),
-
-    sez('RSA e DES a confronto'),
-    tabella(['', 'DES / AES (simmetrico)', 'RSA (asimmetrico)'], [
-      ['Chiavi', 'Una sola, segreta, condivisa', 'Due: pubblica e privata'],
-      ['Problema principale', 'Scambiare la chiave', 'Lentezza e dimensione dei numeri'],
-      ['Velocità', 'Molto alta', 'Molto più bassa (ordini di grandezza)'],
-      ['Messaggi', 'Lunghi quanto serve', 'Brevi: minori di n'],
-      ['Usi tipici', 'Cifrare i dati', 'Scambiare chiavi, firmare'],
-      ['Sicurezza', 'Forza bruta sulla chiave', 'Fattorizzazione di n'],
+    errore('Nelle vecchie versioni (TLS 1.2 con suite RSA) il client cifrava il segreto con la chiave RSA del server. In TLS 1.3 questo metodo non esiste più: il segreto nasce da Diffie-Hellman effimero. La chiave del certificato (RSA o curve ellittiche) serve soltanto a <b>firmare</b> e provare l\'identità.', 'Attenzione: RSA non trasporta più la chiave'),
+    sub('Diffie-Hellman: accordarsi senza trasmettere'),
+    p(`Diffie-Hellman permette ad Alice e Bob di costruire lo stesso segreto parlando in pubblico. Con numeri piccoli: p = ${DH.p} (primo) e g = ${DH.g} sono pubblici.`),
+    tabella(['Passo', 'Alice', 'Bob'], [
+      ['1. Segreto', `sceglie a = ${DH.a}`, `sceglie b = ${DH.b}`],
+      ['2. Parte pubblica', `A = g^a mod p = ${DH.g}^${DH.a} mod ${DH.p} = ${Aa}`, `B = g^b mod p = ${DH.g}^${DH.b} mod ${DH.p} = ${Bb}`],
+      ['3. Si scambiano A e B', `riceve B = ${Bb}`, `riceve A = ${Aa}`],
+      ['4. Segreto comune', `B^a mod p = ${Bb}^${DH.a} mod ${DH.p} = ${sA}`, `A^b mod p = ${Aa}^${DH.b} mod ${DH.p} = ${sB}`],
     ]),
-    p('I due sistemi si completano: RSA risolve lo scambio della chiave, il cifrario simmetrico fa il lavoro pesante. È la crittografia ibrida del capitolo 9: così funzionano HTTPS e SSH.'),
+    p(`Il segreto comune è ${ev(String(sA))}, mai trasmesso. Eve conosce ${DH.p}, ${DH.g}, ${Aa} e ${Bb}, ma per trovare il segreto dovrebbe risolvere il <i>logaritmo discreto</i>, difficile con numeri grandi. Il valore è <b>effimero</b>: per ogni connessione si generano numeri nuovi e si buttano, quindi se il server viene violato in futuro le sessioni passate restano al sicuro (<i>forward secrecy</i>). Diffie-Hellman da solo non autentica: un Mallory in mezzo farebbe due scambi. Per questo in TLS la parte del server è firmata e il certificato la lega al nome del sito.`),
+    sub('Che cosa c\'è dietro il lucchetto'),
+    ul([
+      'catena di certificati fino a una radice fidata;',
+      'nome del sito uguale a quello del certificato;',
+      'date di validità e revoca;',
+      'firma sull\'handshake (CertificateVerify).',
+    ]),
+    p('Un esempio reale, ottenibile con <code>openssl s_client</code>: protocollo TLSv1.3, suite TLS_AES_256_GCM_SHA384, chiave del server ECDSA a 256 bit, scambio X25519 effimero. I siti moderni spesso usano certificati con <b>curve ellittiche</b> (ECDSA), con chiavi di 256 bit equivalenti a un RSA molto più grande: la logica (firma e verifica) è la stessa vista con RSA.'),
 
-    sez('Per approfondire'),
-    p('Questo capitolo segue un solo esempio (p = 3, q = 11) e salta i dettagli. La matematica completa, con tutte le tabelle e il codice, è nelle <a href="../modulo-8-rsa/slide-approfondimento.html">slide di approfondimento</a>. Qui un riassunto, con numeri più grandi: p = 61, q = 53, e = 17, quindi n = ' + K2.n + ' e φ = ' + K2.phi + '.'),
-    sub('Euclide esteso al posto della tabellina'),
-    p(`Con φ = ${K2.phi} la tabellina del 17 sarebbe lunghissima: si usa l'algoritmo di Euclide esteso (capitolo 7). Si ottiene d = 17⁻¹ mod ${K2.phi} = ${K2.d}. Verifica: 17 × ${K2.d} = ${K2.e * K2.d} = ${KED2} × ${K2.phi} + 1.`),
-    sub('Potenza modulare (square-and-multiply)'),
-    p(`Per cifrare m = ${M2} si calcola ${M2}¹⁷ mod ${K2.n} senza mai scrivere il numero enorme: l'esponente 17 in binario è ${m(pm2.esponenteBinario)} e a ogni passo si eleva al quadrato e si prende il resto. Il risultato è ${ev(String(C2))}. Per decifrare si calcola ${C2}${'²⁷⁵³'} mod ${K2.n} = ${M2}: l'esponente ha 12 bit, bastano 12 quadrati e poche moltiplicazioni.`),
-    sub('Perché funziona davvero: Eulero'),
-    p(`Il teorema di Eulero dice che, se m è coprimo con n, m<sup>φ</sup> ≡ 1 (mod n). Poiché d è l'inverso di e modulo φ, si ha e · d = 1 + k · φ; qui ${K2.e * K2.d} = 1 + ${KED2} · ${K2.phi}. Allora (m<sup>e</sup>)<sup>d</sup> = m · (m<sup>φ</sup>)<sup>${KED2}</sup> ≡ m. Nell'esempio con 3 e 11 era lo stesso: e · d = 21 = 1 + 1 · 20.`),
-    sub('Blocchi di due lettere'),
-    p(`Con n = ${K2.n} una sola lettera (al massimo 26) sarebbe troppo poco: si uniscono due lettere in un blocco di due cifre ciascuna (A = 01 … Z = 26), il massimo è 2626 &lt; ${K2.n}. «CIAO» diventa i blocchi ${m('0309 0115')}, cioè ${m(blocchi.join(', '))}; cifrati con e = 17 danno ${m(bc.join(', '))} e decifrati tornano ${m(blocchi.join(', '))}.`),
-    sub('Il codice PHP'),
-    p('Il programma usa soltanto interi, quindi funziona per numeri piccoli. Per verificarlo: <code>cifra(65, [17, 3233])</code> deve dare ' + C2 + '; <code>decifra(' + C2 + ', [' + K2.d + ', 3233])</code> deve restituire 65.'),
-    codice(PHP_CHIAVI, 'rsa-chiavi.php'),
-    codice(PHP_CIFRA, 'rsa-uso.php'),
+    sez('SSH: chiavi in ~/.ssh e known_hosts'),
+    codice(COMANDI_SSH, 'terminale'),
+    ul([
+      '<b>Server → utente</b>: al primo accesso il client mostra l\'impronta della chiave del server e la salva in <code>known_hosts</code>. Dalle volte successive la confronta.',
+      '<b>Utente → server</b>: il server sfida il client, che firma con la chiave privata. La privata non viaggia mai.',
+    ]),
+    p('Se la chiave del server cambia, il client lo segnala con un avviso: può essere una reinstallazione, ma anche un attacco man-in-the-middle.'),
+    codice(SSH_AVVISO, 'se la chiave del server cambia'),
+
+    sez('Email cifrata e firma digitale qualificata'),
+    ul([
+      '<b>PGP / OpenPGP e S/MIME</b>: schema ibrido (una chiave di sessione cifra il testo, la chiave pubblica del destinatario cifra la chiave di sessione) e firma sull\'hash del messaggio. Fiducia: in PGP si verificano le impronte (<i>web of trust</i>), in S/MIME si usano certificati emessi da CA.',
+      '<b>Firma digitale qualificata</b> (Italia): certificato qualificato di un prestatore di servizi fiduciari e dispositivo sicuro (smart card, token o firma remota). Per il regolamento europeo eIDAS ha il valore giuridico della firma autografa. Formati comuni: .p7m (CAdES) e PDF firmati (PAdES).',
+      '<b>SPID e CIE</b> servono soprattutto a <i>identificarsi</i> online, cioè autenticarsi, e non sono di per sé una firma qualificata.',
+    ]),
+
+    sez('Mappa: chi fa che cosa nei protocolli'),
+    tabella(['Protocollo', 'Accordo sulla chiave', 'Identità / firma', 'Dati'], [
+      ['HTTPS (TLS 1.3)', 'Diffie-Hellman effimero (X25519)', 'Certificato (RSA o ECDSA) + firma', 'AES-GCM, ChaCha20-Poly1305'],
+      ['SSH', 'Diffie-Hellman (curve25519)', 'Chiave del server e chiave utente', 'AES o ChaCha20'],
+      ['Email OpenPGP', 'Chiave di sessione cifrata con RSA / ECC', 'Firma sull\'hash', 'AES'],
+      ['Firma qualificata', '—', 'RSA o ECDSA sull\'hash (SHA-256)', 'documento in chiaro + firma'],
+    ]),
+
+    sez('Dai bigliettini di Cesare a HTTPS'),
+    p('Il percorso del corso si legge come una sequenza di rimedi: ogni passo corregge una debolezza del precedente.'),
+    ul([
+      'Troppe poche chiavi (Cesare: 25) → chiavi più lunghe (Vigenère, trasposizione).',
+      'Lettere con frequenze visibili → bit e diffusione (DES, AES).',
+      'Chiave da scambiare in segreto → coppia di chiavi (RSA).',
+      'Chiave pubblica di cui fidarsi → certificati.',
+    ]),
+    ricorda('Gli algoritmi sono pubblici e studiati da tutti; la sicurezza sta solo nelle chiavi, che non si inventano: si generano casuali con strumenti collaudati.', 'Principio di Kerckhoffs'),
+    tabella(['Cifrario', 'Tipo', 'Chiave', 'Debolezza'], [
+      ['Cesare', 'sostituzione', '1 numero (25 utili)', 'forza bruta, frequenze'],
+      ['Cesare a chiave numerica', 'polialfabetico', 'serie di numeri', 'chiave ripetuta: colonne di Cesare'],
+      ['Vigenère', 'polialfabetico', 'una parola', 'chiave ripetuta: Kasiski, indice di coincidenza'],
+      ['Trasposizione', 'permutazione', 'ordine delle colonne', 'le lettere restano quelle: anagrammi'],
+      ['XOR con chiave ripetuta', 'a flusso', 'bit ripetuti', 'testo noto, chiave riusata'],
+      ['S-DES', 'a blocchi (didattico)', '10 bit', 'solo 1024 chiavi'],
+      ['DES / 3DES', 'a blocchi 64 bit', '56 bit / fino a 168', 'DES: forza bruta; 3DES: lento, blocco piccolo'],
+      ['AES', 'a blocchi 128 bit', '128-256 bit', 'nessuna nota in pratica; ECB espone i pattern'],
+      ['RSA', 'asimmetrico', 'coppia, n = p·q', 'se n si fattorizza; serve ≥ 2048 bit e padding'],
+    ]),
+
+    sez('Dal foglio al terminale: la traccia del laboratorio OpenSSL'),
+    p('Con OpenSSL si ripete al computer, con strumenti veri, quanto visto con numeri piccoli. Questa è la sequenza essenziale (la scheda del laboratorio la guida passo per passo, con il confronto tra ECB e CBC, il tentativo di cifrare un file con RSA, i certificati dei siti con <code>openssl s_client</code>).'),
+    codice(OSSL, 'openssl.sh'),
+    nota('Si cifra con RSA la sola chiave di sessione; il documento, che è molto più grande di n, viaggia cifrato con AES. Provando a cifrare direttamente un file grande con RSA, OpenSSL risponde con un errore: il dato supera la dimensione massima. È la dimostrazione pratica del perché esiste la crittografia ibrida.'),
 
     ricorda(ul([
-      '<b>Chiavi</b>: n = p·q, φ = (p−1)(q−1), e coprimo con φ, d = e⁻¹ mod φ.',
-      '<b>Cifra</b> c = m<sup>e</sup> mod n; <b>decifra</b> m = c<sup>d</sup> mod n. Firma e verifica: ruoli invertiti.',
-      'La sicurezza sta nella <b>difficoltà di fattorizzare n</b>; servono almeno 2048 bit e il padding.',
-      'Il post-quantistico <b>cambia il problema difficile</b> (reticoli invece di fattorizzazione) e si usa in schema <b>ibrido</b>; si migra adesso per il «raccogli oggi, decifra domani».',
+      'La <b>simmetrica</b> è veloce ma serve una chiave condivisa; l\'<b>asimmetrica</b> è lenta ma risolve lo scambio: si usano insieme (<b>schema ibrido</b>).',
+      'L\'<b>hash</b> dà un\'impronta; la <b>firma</b> la cifra con la privata e garantisce integrità e autenticità.',
+      'I <b>certificati</b> legano una chiave pubblica a un nome e fermano il man-in-the-middle.',
+      '<b>TLS 1.3</b> usa Diffie-Hellman effimero per la chiave e la firma per l\'identità; <b>SSH</b> segue la stessa logica.',
     ])),
 
     domande([
-      'Con p = 5, q = 7 ed e = 5 calcola n, φ e d (con la tabellina). Verifica che e · d sia 1 in più di un multiplo di φ.',
-      'Con le chiavi dell\'esercizio precedente cifra m = 2 e poi decifra il risultato. Scrivi ogni divisione con il resto.',
-      'Perché per cifrare si usa la chiave pubblica del destinatario e per firmare la propria chiave privata? Che garanzia si ottiene nei due casi?',
-      'Se un attaccante conosce n = 33 ed e = 3, che cosa gli manca per leggere i messaggi? Come può ottenerlo e perché non è fattibile con 2048 bit?',
-      'Perché m deve essere minore di n? Perché cifrare la parola lettera per lettera, come negli esempi, è debole?',
-      'Che cos\'è il padding OAEP e quale difetto dell\'RSA «da libro» risolve?',
-      'Perché RSA non si usa per cifrare un intero file? Che cosa si fa in pratica?',
-      'Che cosa cambia nel problema matematico difficile con la crittografia post-quantistica? Perché si usa uno schema ibrido?',
-      'Se la NSA dice che la minaccia non è immediata, perché chiede comunque di migrare adesso? Che cosa significa «raccogli oggi, decifra domani»?',
+      'Perché non si cifra un intero file con RSA? Descrivi i passaggi della cifratura ibrida.',
+      'Che cosa si firma in una firma digitale e perché? Chi usa quale chiave per firmare e per verificare?',
+      'Descrivi l\'attacco man-in-the-middle sulla chiave pubblica e spiega come i certificati lo bloccano.',
+      'Con p = 23, g = 5, a = 4 e b = 3 calcola A, B e il segreto condiviso di Diffie-Hellman.',
+      'Che cosa significa «effimero» in Diffie-Hellman effimero e quale proprietà garantisce?',
+      'Che differenza c\'è tra una firma digitale qualificata e l\'accesso con SPID o CIE?',
+      'Collega ogni debolezza della tabella finale al cifrario che la corregge.',
     ]),
     rimandi([
-      ['../modulo-8-rsa/slide.html', 'Slide del modulo 8', 'l\'esempio 3 e 11 dall\'inizio alla fine'],
-      ['../modulo-8-rsa/slide-approfondimento.html', 'Slide di approfondimento', 'Euclide esteso, Eulero, blocchi, codice PHP'],
-      ['../modulo-8-rsa/simulazione-rsa.html', 'Simulatore RSA giocattolo', 'cifra, decifra, firma; anche da smartphone'],
-      ['../modulo-8-rsa/gioco-rsa-di-classe.html', 'Gioco: RSA di classe', 'ogni studente genera la coppia di chiavi'],
-      ['../schede/rsa-di-classe.html', 'Scheda: RSA di classe', 'da stampare'],
-      ['../lab-php/06-rsa-giocattolo/scheda.html', 'Lab PHP 06: RSA giocattolo', 'MCD, inverso, potenza modulare e attacco'],
+      ['../modulo-8-ibrida/slide.html', 'Slide del modulo 8', ''],
+      ['../modulo-8-ibrida/simulazione-ibrida.html', 'Simulazione: crittografia ibrida', 'con la tua chiave e il tuo messaggio'],
+      ['../lab-openssl/scheda.html', 'Lab OpenSSL', 'simmetrica, asimmetrica, ibrida, firme e certificati dei siti'],
       ['../quiz/quiz.html?modulo=8', 'Quiz del modulo 8', ''],
     ]),
   ].join('\n');

@@ -1,4 +1,4 @@
-/* mat-ui.js — componenti condivisi dai moduli 7 e 8 (JS puro, niente JSX: funziona anche da file://).
+/* mat-ui.js — componenti condivisi dal modulo 7 (JS puro, niente JSX: funziona anche da file://).
    Richiede React, assets/crypto.js e assets/deck.js. Espone window.MatUI.
    Tutti i numeri vengono da window.Cripto (BigInt). */
 (function () {

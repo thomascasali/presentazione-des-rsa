@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path');
 const L = require('./dispensa/lib');
 const { stato, esc } = L;
 
-const capitoli = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => require('./dispensa/cap' + n)());
+const capitoli = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => require('./dispensa/cap' + n)());
 const fin = require('./dispensa/finale');
 const appendici = fin.glossario() + '\n' + fin.fonti();
 const css = fs.readFileSync(path.join(__dirname, 'dispensa', 'stile.css'), 'utf8');
@@ -20,7 +20,7 @@ const copertina = `<header class="copertina">
 <h1>Crittografia: dai cifrari classici a DES e RSA</h1>
 <p class="sotto">Un testo completo per studiare senza le slide: dalla scitala e dal cifrario di Cesare fino alla crittografia ibrida di HTTPS e SSH, con tutti gli esempi svolti passo per passo.</p>
 <div class="toolbar no-stampa"><button type="button" id="stampa">Stampa la dispensa (A4)</button><a class="btn sec" href="../index.html">Indice del percorso</a></div>
-<div class="box nota usare"><p class="box-t">Come usare la dispensa</p><p>Ogni capitolo corrisponde a un modulo del percorso (da 0 a 9) e si può leggere da solo; i capitoli si appoggiano uno sull'altro, quindi conviene seguire l'ordine. Nel testo trovi:</p>
+<div class="box nota usare"><p class="box-t">Come usare la dispensa</p><p>Ogni capitolo corrisponde a un modulo del percorso (da 0 a 8) e si può leggere da solo; i capitoli si appoggiano uno sull'altro, quindi conviene seguire l'ordine. Nel testo trovi:</p>
 <ul><li><b>Esempio svolto</b>: un calcolo completo con tutti i numeri intermedi, per rifarlo a mano.</li><li><b>Da ricordare</b>: le definizioni e le regole da sapere a memoria.</li><li><b>Errore tipico</b>: gli sbagli più frequenti.</li><li><b>Autoverifica</b>: domande a fine capitolo per controllare di aver capito (senza soluzioni: provale prima su carta).</li><li><b>Per esercitarsi</b>: simulazioni, giochi, schede e laboratori PHP e OpenSSL del percorso.</li></ul></div>
 </header>`;
 

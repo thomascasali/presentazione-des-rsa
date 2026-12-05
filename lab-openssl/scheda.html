@@ -124,7 +124,7 @@ prime2:
 exponent1:
 exponent2:
 coefficient:</code></pre>
-  <p>Completa la tabella con i simboli del modulo 8 (p, q, n, e, d):</p>
+  <p>Completa la tabella con i simboli del modulo 7 (p, q, n, e, d):</p>
   <table>
     <tr><th>Etichetta OpenSSL</th><th>Simbolo</th><th>Che cos'è</th></tr>
     <tr><td class="mono">modulus</td><td><span class="vuoto" style="min-width:3em"></span></td><td><span class="vuoto" style="min-width:12em"></span></td></tr>
@@ -133,12 +133,12 @@ coefficient:</code></pre>
     <tr><td class="mono">prime1, prime2</td><td><span class="vuoto" style="min-width:3em"></span></td><td><span class="vuoto" style="min-width:12em"></span></td></tr>
     <tr><td class="mono">exponent1, exponent2, coefficient</td><td colspan="2">valori aggiuntivi che OpenSSL precalcola per decifrare più in fretta (teorema cinese del resto): non servono per capire RSA.</td></tr>
   </table>
-  <p>Due controlli con il comando <span class="mono">openssl prime</span> (gli stessi primi delle slide di approfondimento del modulo 8: p = 61, q = 53):</p>
+  <p>Due controlli con il comando <span class="mono">openssl prime</span> (gli stessi primi delle slide di approfondimento del modulo 7: p = 61, q = 53):</p>
 <pre><code>openssl prime 61
 openssl prime 3233</code></pre>
 <pre><code>3D (61) is prime
 CA1 (3233) is not prime</code></pre>
-  <p><b>Domanda 6a.</b> Quanti bit ha il modulo <span class="mono">n</span> della tua chiave mini? Quanti sono i bit di ciascuno dei due primi, più o meno? Il valore di <span class="mono">e</span> è 65537 e nell'esempio del modulo 8 era 3: perché si sceglie un <i>e</i> piccolo, ma non troppo?</p>
+  <p><b>Domanda 6a.</b> Quanti bit ha il modulo <span class="mono">n</span> della tua chiave mini? Quanti sono i bit di ciascuno dei due primi, più o meno? Il valore di <span class="mono">e</span> è 65537 e nell'esempio del modulo 7 era 3: perché si sceglie un <i>e</i> piccolo, ma non troppo?</p>
   <p class="righe"></p><p class="righe"></p>
   <p><b>Domanda 6b.</b> Perché 3233 «non è primo»: quali due numeri lo compongono? Dire che il modulo n è composto è facile; perché con una chiave da 512 bit questo non basta per trovare p e q?</p>
   <p class="righe"></p><p class="righe"></p>

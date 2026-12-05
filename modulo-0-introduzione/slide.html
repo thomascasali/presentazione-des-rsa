@@ -157,9 +157,8 @@ const MODULI = [
   ['4', 'Trasposizione', 'Mescolare le lettere senza cambiarle.', '../modulo-4-trasposizione/slide.html'],
   ['5', 'Cifrari moderni', 'Bit, XOR, confusione e diffusione.', '../modulo-5-cifrari-moderni/slide.html'],
   ['6', 'DES', 'Rete di Feistel, S-DES, 3DES e AES.', '../modulo-6-des/slide.html'],
-  ['7', 'Matematica di RSA', 'Modulo, MCD, inverso, potenze modulari.', '../modulo-7-matematica-rsa/slide.html'],
-  ['8', 'RSA', 'Chiavi pubbliche, privata e firma.', '../modulo-8-rsa/slide.html'],
-  ['9', 'Crittografia ibrida', 'Simmetrica e asimmetrica insieme: TLS.', '../modulo-9-ibrida/slide.html'],
+  ['7', 'RSA', 'Chiavi pubbliche, privata e firma; approfondimento sulla matematica.', '../modulo-7-rsa/slide.html'],
+  ['8', 'Crittografia ibrida', 'Simmetrica e asimmetrica insieme: TLS.', '../modulo-8-ibrida/slide.html'],
 ];
 
 const slides = [
@@ -188,10 +187,10 @@ const slides = [
   { sezione: 'Perché', titolo: 'Quattro obiettivi della crittografia',
     contenuto: () => (
       <Grid cols={2} stretch>
-        <Card tone="info"><h3>🔒 Riservatezza</h3><p className="small">Solo il destinatario legge il messaggio.</p><p className="xs muted">Strumento: cifratura (moduli 1-9)</p></Card>
+        <Card tone="info"><h3>🔒 Riservatezza</h3><p className="small">Solo il destinatario legge il messaggio.</p><p className="xs muted">Strumento: cifratura (moduli 1-8)</p></Card>
         <Card tone="success"><h3>🧩 Integrità</h3><p className="small">Il messaggio non è stato modificato.</p><p className="xs muted">Strumento: funzioni hash e codici MAC</p></Card>
         <Card tone="accent"><h3>🪪 Autenticazione</h3><p className="small">Il mittente è davvero chi dice di essere.</p><p className="xs muted">Strumento: password, certificati, firma</p></Card>
-        <Card tone="purple"><h3>✍️ Non ripudio</h3><p className="small">Il mittente non può negare di aver inviato il messaggio.</p><p className="xs muted">Strumento: firma digitale (modulo 8)</p></Card>
+        <Card tone="purple"><h3>✍️ Non ripudio</h3><p className="small">Il mittente non può negare di aver inviato il messaggio.</p><p className="xs muted">Strumento: firma digitale (modulo 7)</p></Card>
       </Grid>
     ),
     note: 'Sono le quattro proprietà richieste a un sistema sicuro. Fate un esempio per ciascuna: una chat (riservatezza), un file scaricato che deve corrispondere all\'originale (integrità), un accesso a un sito di home banking (autenticazione), un contratto firmato (non ripudio). In questo percorso ci concentriamo su riservatezza e firma; integrità e funzioni hash sono un tema a parte, che si incontra nel modulo su TLS.' },
@@ -293,7 +292,7 @@ const slides = [
         </Grid>
       </div>
     ),
-    note: 'Ogni persona ha una coppia di chiavi legate matematicamente: ciò che una cifra, l\'altra decifra. La pubblica si può diffondere, la privata non esce mai dal suo proprietario. È la soluzione al problema della distribuzione, ed è la base di RSA (moduli 7-8). Qui non entriamo nella matematica: serve solo capire i ruoli.' },
+    note: 'Ogni persona ha una coppia di chiavi legate matematicamente: ciò che una cifra, l\'altra decifra. La pubblica si può diffondere, la privata non esce mai dal suo proprietario. È la soluzione al problema della distribuzione, ed è la base di RSA (modulo 7). Qui non entriamo nella matematica: serve solo capire i ruoli.' },
 
   { sezione: 'Simmetrica e asimmetrica', titolo: 'A confronto',
     contenuto: () => (
@@ -306,7 +305,7 @@ const slides = [
           ['Esempi', 'DES, AES', 'RSA'],
           ['Uso tipico', 'Cifrare i dati', 'Scambiare chiavi, firmare'],
         ]} />
-        <Box type="tip" title="Nella pratica si usano insieme">La crittografia asimmetrica scambia una chiave segreta; quella simmetrica cifra i dati. È la crittografia ibrida (modulo 9), alla base di HTTPS e SSH.</Box>
+        <Box type="tip" title="Nella pratica si usano insieme">La crittografia asimmetrica scambia una chiave segreta; quella simmetrica cifra i dati. È la crittografia ibrida (modulo 8), alla base di HTTPS e SSH.</Box>
       </div>
     ),
     note: 'Sintesi dei due mondi. La velocità è il motivo per cui non si cifrano i file con RSA. La riga sul problema dell\'autenticità della chiave pubblica anticipa i certificati digitali. L\'ibrida combina i punti di forza: è l\'argomento finale del percorso.' },
@@ -372,7 +371,7 @@ const slides = [
         ))}
       </Grid>
     ),
-    note: 'Tre blocchi: classici (moduli 1-4: sostituzione e trasposizione, con attacchi), moderni (5-6: bit e DES), asimmetrici (7-9: matematica, RSA, ibrida). Ogni modulo ha slide, simulazioni e attività; i cifrari classici hanno anche un laboratorio PHP. I link portano alle slide di ciascun modulo.' },
+    note: 'Tre blocchi: classici (moduli 1-4: sostituzione e trasposizione, con attacchi), moderni (5-6: bit e DES), asimmetrici (7-8: RSA, ibrida). Ogni modulo ha slide, simulazioni e attività; i cifrari classici hanno anche un laboratorio PHP. I link portano alle slide di ciascun modulo.' },
 
   { sezione: 'Riepilogo', titolo: 'Riepilogo e prossimi passi',
     contenuto: () => (
@@ -389,7 +388,7 @@ const slides = [
         </Grid>
       </div>
     ),
-    note: 'Chiusura con tre idee da ricordare. Il modulo 1 parte dal cifrario di Cesare perché contiene già tutto: algoritmo, chiave, attacco. I moduli 7-9 ritornano sul problema della distribuzione delle chiavi e lo risolvono con RSA.' },
+    note: 'Chiusura con tre idee da ricordare. Il modulo 1 parte dal cifrario di Cesare perché contiene già tutto: algoritmo, chiave, attacco. I moduli 7-8 ritornano sul problema della distribuzione delle chiavi e lo risolvono con RSA.' },
 ];
 
 Deck.mount(slides, { modulo: 0, nome: 'Introduzione alla crittografia', indice: '../index.html' });

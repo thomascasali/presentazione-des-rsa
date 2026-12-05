@@ -636,11 +636,11 @@ const slides = [
         <Grid cols={3} stretch>
           <Card tone="accent"><h3>Laboratorio</h3><p className="small">openssl_encrypt, ECB contro CBC, S-DES in PHP.</p><ActivityBadge href="../lab-php/07-des-openssl/scheda.html" label="Scheda del lab" icon="🧪" /></Card>
           <Card tone="info"><h3>Simulazioni</h3><p className="small">S-DES e DES con input libero.</p><ActivityBadge href="simulazione-des.html" label="Simulatore DES" icon="🔐" /></Card>
-          <Card tone="success"><h3>Avanti</h3><p className="small">Chiavi pubbliche: matematica per RSA.</p><ActivityBadge href="../modulo-7-matematica-rsa/slide.html" stesso label="Modulo 7" icon="➡️" /></Card>
+          <Card tone="success"><h3>Avanti</h3><p className="small">Chiavi pubbliche: RSA.</p><ActivityBadge href="../modulo-7-rsa/slide.html" stesso label="Modulo 7" icon="➡️" /></Card>
         </Grid>
       </div>
     ),
-    note: 'Chiusura: quattro idee da portarsi via. Il problema che resta aperto, anche con AES, è lo scambio della chiave: chiave segreta condivisa tra chi cifra e chi decifra. Il modulo 7 introduce la matematica che permette di risolverlo con RSA.' },
+    note: 'Chiusura: quattro idee da portarsi via. Il problema che resta aperto, anche con AES, è lo scambio della chiave: chiave segreta condivisa tra chi cifra e chi decifra. Il modulo 7 presenta RSA, che permette di risolverlo.' },
 ];
 
 Deck.mount(slides, { modulo: 6, nome: 'DES — approfondimento', sottotitolo: 'Versione completa: Feistel, S-DES e DES reale in dettaglio', indice: '../index.html' });

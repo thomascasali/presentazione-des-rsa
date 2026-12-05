@@ -196,7 +196,7 @@ module.exports = () => capitolo(6, 'DES',
     p('Il <b>3DES</b> (Triple DES) applica il DES tre volte con chiavi diverse: cifra con K1, decifra con K2, cifra con K3. Stessa macchina, chiave più lunga (fino a 168 bit, sicurezza effettiva circa 112). Ma è lento, con blocchi ancora da 64 bit: oggi è in pensione.'),
     p(`Perché «decifra» al centro? Con K1 = K2 = K3 le tre operazioni si annullano a due a due e resta il DES singolo: i sistemi vecchi continuano a funzionare. Con la chiave «${CHIAVE}» ripetuta tre volte il 3DES dà lo stesso cifrato dell'esempio, ${m(CIF)}. Ci servirà tra poco.`),
     p('L\'<b>AES</b> (Advanced Encryption Standard) è lo standard dal 2001, scelto con un concorso pubblico: vince l\'algoritmo Rijndael. Blocchi da 128 bit, chiavi da 128 a 256 bit. Si usa oggi in HTTPS, Wi-Fi, telefoni e dischi cifrati.'),
-    p('Il problema che resta è un altro: come fanno Alice e Bob a scambiarsi la chiave? La risposta arriva con RSA, nei capitoli 7-9.'),
+    p('Il problema che resta è un altro: come fanno Alice e Bob a scambiarsi la chiave? La risposta arriva con RSA, nei capitoli 7-8.'),
 
     // ------------------------------------------------------------------
     sez('Dal DES all\'AES: cosa resta, cosa cambia'),

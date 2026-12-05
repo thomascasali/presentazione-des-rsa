@@ -49,9 +49,8 @@ const MODULI = [
   { n: 4, cartella: 'modulo-4-trasposizione', nome: 'Trasposizione' },
   { n: 5, cartella: 'modulo-5-cifrari-moderni', nome: 'Cifrari moderni: bit e XOR' },
   { n: 6, cartella: 'modulo-6-des', nome: 'DES' },
-  { n: 7, cartella: 'modulo-7-matematica-rsa', nome: 'La matematica di RSA' },
-  { n: 8, cartella: 'modulo-8-rsa', nome: 'RSA' },
-  { n: 9, cartella: 'modulo-9-ibrida', nome: 'Crittografia ibrida' },
+  { n: 7, cartella: 'modulo-7-rsa', nome: 'RSA e la sua matematica' },
+  { n: 8, cartella: 'modulo-8-ibrida', nome: 'Crittografia ibrida' },
 ];
 const N_FINALE = 20;
 
@@ -220,7 +219,7 @@ function App() {
   const iniziale = (() => {
     const p = new URLSearchParams(window.location.search).get('modulo');
     if (p === 'finale') return 'finale';
-    if (p !== null && /^\d+$/.test(p) && +p >= 0 && +p <= 9) return p;
+    if (p !== null && /^\d+$/.test(p) && +p >= 0 && +p <= 9) return String(+p === 9 ? 8 : +p);   // il vecchio modulo 9 (ibrida) ora è l'8
     return null;
   })();
   const [sel, setSel] = useState(iniziale);

@@ -339,7 +339,7 @@ const slides = [
         <Card tone="success"><h3>AES</h3><p className="small">Lo standard dal <span className="hl">2001</span>. Blocchi da 128 bit, chiavi da <span className="hl">128 a 256 bit</span>. Si usa oggi in HTTPS, Wi-Fi, telefoni e dischi cifrati.</p></Card>
       </Grid>
     ),
-    note: 'Il 3DES è stata la soluzione temporanea: riuso dell’hardware esistente con una chiave più lunga. L’AES è stato scelto con un concorso pubblico (vince l’algoritmo Rijndael). Le idee viste in questo modulo (mescolare, sostituire, XOR con la chiave, più giri) ci sono ancora tutte. Il problema che resta: come fanno Alice e Bob a scambiarsi la chiave? La risposta nei moduli 7-9.' },
+    note: 'Il 3DES è stata la soluzione temporanea: riuso dell’hardware esistente con una chiave più lunga. L’AES è stato scelto con un concorso pubblico (vince l’algoritmo Rijndael). Le idee viste in questo modulo (mescolare, sostituire, XOR con la chiave, più giri) ci sono ancora tutte. Il problema che resta: come fanno Alice e Bob a scambiarsi la chiave? La risposta nei moduli 7-8.' },
 
   { sezione: 'Limiti e oltre', titolo: 'Dal DES all’AES: cosa resta, cosa cambia',
     contenuto: () => (
@@ -386,7 +386,7 @@ const slides = [
           <li>Con 56 bit la forza bruta funziona: oggi si usa <span className="hl">AES</span>.</li>
         </ul>
         <Grid cols={2} stretch>
-          <Card tone="info"><h3>Per andare avanti</h3><p className="small">Il segreto condiviso resta un problema: come ci si scambia la chiave? Il modulo 7 prepara la matematica per RSA.</p><ActivityBadge href="../modulo-7-matematica-rsa/slide.html" stesso label="Modulo 7" icon="➡️" /></Card>
+          <Card tone="info"><h3>Per andare avanti</h3><p className="small">Il segreto condiviso resta un problema: come ci si scambia la chiave? Il modulo 7 spiega RSA, con un approfondimento sulla matematica.</p><ActivityBadge href="../modulo-7-rsa/slide.html" stesso label="Modulo 7" icon="➡️" /></Card>
           <Card tone="accent"><h3>Verifica</h3><p className="small">Quiz del modulo e laboratorio con OpenSSL.</p><ActivityBadge href="../quiz/quiz.html" label="Quiz" icon="📝" /></Card>
         </Grid>
       </div>

@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Modulo 7 — RSA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700;9..144,900&family=Public+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.4/babel.min.js"></script>
+<script src="../assets/crypto.js"></script>
+<script src="../assets/deck.js"></script>
+<script src="mat-ui.js"></script>
+<script src="rsa-ui.js"></script>
+<style>
+  .due { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .tre { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .6rem; }
+  .tabs { display: flex; gap: .4rem; flex-wrap: wrap; }
+  .lista-x { display: flex; flex-wrap: wrap; gap: .25rem .5rem; font-family: var(--f-mono); font-size: var(--fs-xs); }
+  .lista-x span { padding: .05em .45em; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); }
+  .lista-x span.si { border-color: var(--success); background: color-mix(in srgb, var(--success) 22%, var(--bg)); color: var(--text); font-weight: 700; }
+  .chiave { border-radius: 10px; padding: .5rem .8rem; border: 2px solid var(--border); background: var(--bg-card); }
+  .chiave.pub { border-color: var(--info); }
+  .chiave.priv { border-color: var(--danger); }
+  .chiave b { font-family: var(--f-mono); color: var(--accent-alt); }
+  .tempo { display: flex; align-items: stretch; gap: .6rem; flex-wrap: wrap; }
+  .tempo .ev { flex: 1 1 9rem; background: var(--bg-card); border: 1px solid var(--border); border-top: 4px solid var(--accent); border-radius: 10px; padding: .5rem .7rem; min-width: 0; }
+  .tempo .ev .anno { font-family: var(--f-mono); color: var(--accent-alt); font-weight: 700; font-size: var(--fs-lead); }
+  .tempo .ev p { font-size: var(--fs-sm) !important; }
+  .eq { font-family: var(--f-mono); overflow-wrap: anywhere; }
+  .cm { width: 100%; }
+  @media (max-width: 900px) { .due, .tre { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useMemo, useEffect } = React;
+const { Box, Glow, Chip, Grid, Card, Btn, Field, Table, Flow, CompareTwo, ActivityBadge, Steps } = UI;
+const { num, fmt, CampoNum } = MatUI;
+const R = window.RsaUI;
+const C = window.Cripto;
+
+/* ---------- l'esempio piccolo, tutto calcolato da crypto.js ---------- */
+const K = C.rsa.genera(3, 11, 3);                                     // n=33, phi=20, e=3, d=7
+// potenza esatta tra BigInt (Babel trasforma ** in Math.pow, che non accetta BigInt)
+const POT = (a, b) => { let r = 1n; for (let i = 0n; i < b; i++) r *= a; return r; };
+const PAROLA = 'CIAO';
+const LETTERE = PAROLA.split('').map(l => {
+  const m = BigInt(l.charCodeAt(0) - 64), c = C.rsa.cifra(m, K.pub);
+  return { l, m, me: POT(m, K.e), c, cd: POT(c, K.d), back: C.rsa.decifra(c, K.priv) };
+});
+const G = x => { const t = String(x); return t.length > 4 ? t.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') : t; };   // 24389 → 24 389
+const DIV = (a, n) => G(a) + ' = ' + G(a / n) + ' × ' + G(n) + ' + ' + G(a % n);   // a = q × n + r
+const TABELLINA = Array.from({ length: Number(K.d) }, (_, i) => K.e * BigInt(i + 1));     // 3, 6, ..., 21
+const FIRMA_M = 2n, FIRMA_S = C.rsa.firma(FIRMA_M, K.priv);                               // B = 2 → 29
+const CIFRE_2048 = (BigInt(1) << 2048n).toString().length;            // cifre decimali di 2^2048
+const CIFRE_RADICE = (BigInt(1) << 1023n).toString().length;          // ~ sqrt(2^2048) / 2
+
+/* ---------- componenti ---------- */
+
+function PersoneChiavi() {
+  const [n, setN] = useState(30);
+  return (
+    <div className="sim">
+      <div className="sim-title">Quante chiavi servono?</div>
+      <Grid cols={2}>
+        <div className="stack">
+          <Field label={'Persone: ' + n}><input type="range" min="2" max="200" value={n} onChange={e => setN(+e.target.value)} aria-label="Persone" /></Field>
+          <p>Con la crittografia simmetrica ogni coppia ha una chiave segreta: <span className="mono hl">n(n−1)/2 = {fmt(n * (n - 1) / 2)}</span> chiavi.</p>
+        </div>
+        <div className="stack">
+          <p>Con RSA ogni persona ha <b className="hl">una</b> coppia di chiavi: <span className="mono hl">{n}</span> coppie in tutto. E la chiave pubblica non è segreta.</p>
+        </div>
+      </Grid>
+    </div>
+  );
+}
+
+/* Il resto della divisione: a = q × n + r */
+function Resto() {
+  const [a, setA] = useState('2187'), [n, setN] = useState('33');
+  const A = num(a), N = num(n);
+  const ok = A !== null && N !== null && A >= 0n && N > 0n;
+  return (
+    <div className="sim">
+      <div className="sim-title">Calcola il resto</div>
+      <div className="tre">
+        <CampoNum label="Numero" value={a} onChange={setA} max={15} />
+        <CampoNum label="Diviso per" value={n} onChange={setN} max={6} />
+        <div className="stack" aria-live="polite">
+          {ok ? <><p className="eq">{DIV(A, N)}</p><p className="eq">{G(A)} mod {G(N)} = <b className="hl">{G(A % N)}</b></p></> : <p className="small t-warn">Scrivi due numeri interi positivi.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* Le potenze di m, sempre con il resto per 33: alla 21ª si torna a m */
+function Giro() {
+  const [m, setM] = useState(2);
+  const M = BigInt(m), giro = Array.from({ length: 21 }, (_, i) => C.potenzaModulare(M, BigInt(i + 1), K.n));
+  return (
+    <div className="sim">
+      <div className="sim-title">Le potenze di {m}, tenendo solo il resto per {String(K.n)}</div>
+      <Field label={'Numero di partenza: ' + m + (m <= 26 ? ' (lettera ' + String.fromCharCode(64 + m) + ')' : '')}><input type="range" min="1" max="32" value={m} onChange={e => setM(+e.target.value)} aria-label="Numero di partenza" /></Field>
+      <div className="lista-x" aria-label={'Potenze di ' + m + ' dalla 1 alla 21, resto per 33'}>
+        {giro.map((v, i) => <span key={i} className={i === 0 || i === 20 ? 'si' : ''}>{m}<sup>{i + 1}</sup>→{String(v)}</span>)}
+      </div>
+      <p className="eq">Alla potenza 21 si torna a <b className="t-success">{String(giro[20])}</b>, il numero di partenza.</p>
+    </div>
+  );
+}
+
+function RsaLab() {
+  const [p, setP] = useState('3'), [q, setQ] = useState('11'), [e, setE] = useState('3');
+  const [tab, setTab] = useState('cifra');
+  const [modo, setModo] = useState('testo');
+  const [msg, setMsg] = useState('9');
+  const [testo, setTesto] = useState('CIAO');
+  const P = num(p), Q = num(q), E = num(e);
+  let K1 = null, err = null;
+  try { if (P === null || Q === null || E === null) throw new RangeError('Scrivi p, q ed e (numeri interi).'); K1 = C.rsa.genera(P, Q, E); }
+  catch (x) { err = x.message; }
+  let voci = null, errMsg = null, L = 0;
+  if (K1) {
+    if (modo === 'numero') { const m = num(msg); if (m === null || m < 0n) errMsg = 'Scrivi un numero intero non negativo.'; else if (m >= K1.n) errMsg = 'Il messaggio deve essere minore di n = ' + fmt(K1.n) + '.'; else voci = [m]; }
+    else { const cd = R.codificaTesto(testo, K1.n); if (!cd) errMsg = 'n è troppo piccolo per codificare le lettere: scegli primi più grandi.'; else if (!cd.blocchi.length) errMsg = 'Scrivi almeno una lettera.'; else { voci = cd.blocchi; L = cd.L; } }
+  }
+  const conv = (v) => modo === 'testo' ? R.decodificaBlocchi([v], L) : '';
+  let corpo = null;
+  if (K1 && voci) {
+    if (tab === 'cifra') {
+      const cif = voci.map(m => C.rsa.cifra(m, K1.pub)), dec = cif.map(c => C.rsa.decifra(c, K1.priv));
+      corpo = (
+        <div className="stack">
+          <p className="eq">Cifratura: c = m^e mod n → {voci.map((m, i) => <span key={i}>{i ? ' · ' : ''}{fmt(m)}^{fmt(K1.e)} mod {fmt(K1.n)} = <b className="hl">{fmt(cif[i])}</b></span>)}</p>
+          <p className="eq">Decifratura: m = c^d mod n → {cif.map((c, i) => <span key={i}>{i ? ' · ' : ''}{fmt(c)}^{fmt(K1.d)} mod {fmt(K1.n)} = <b className="t-success">{fmt(dec[i])}</b></span>)}</p>
+          {modo === 'testo' ? <p className="small">Cifrato da trasmettere: <span className="mono hl">{cif.map(fmt).join(' ')}</span> · Testo recuperato: <span className="mono hl">{R.decodificaBlocchi(dec, L)}</span></p> : null}
+        </div>
+      );
+    } else {
+      const fir = voci.map(m => C.rsa.firma(m, K1.priv)), ok = fir.map((s, i) => C.rsa.verifica(s, voci[i], K1.pub));
+      corpo = (
+        <div className="stack">
+          <p className="eq">Firma con d: s = m^d mod n → {voci.map((m, i) => <span key={i}>{i ? ' · ' : ''}{fmt(m)}^{fmt(K1.d)} mod {fmt(K1.n)} = <b className="hl">{fmt(fir[i])}</b></span>)}</p>
+          <p className="eq">Verifica con e: s^e mod n → {fir.map((s, i) => <span key={i}>{i ? ' · ' : ''}{fmt(s)}^{fmt(K1.e)} mod {fmt(K1.n)} = <b className="t-success">{fmt(C.potenzaModulare(s, K1.e, K1.n))}</b> {ok[i] ? '✓' : '✗'}</span>)}</p>
+        </div>
+      );
+    }
+  }
+  return (
+    <div className="sim">
+      <div className="sim-title">Calcolatore RSA giocattolo</div>
+      <div className="tre">
+        <CampoNum label="p (primo)" value={p} onChange={setP} max={7} />
+        <CampoNum label="q (primo)" value={q} onChange={setQ} max={7} />
+        <CampoNum label="e (senza divisori comuni con φ)" value={e} onChange={setE} max={7} />
+      </div>
+      {err ? <div className="feedback ko" role="status">{err}</div> : (
+        <p className="eq small">n = <b className="hl">{fmt(K1.n)}</b> · φ = <b className="hl">{fmt(K1.phi)}</b> · d = <b className="hl">{fmt(K1.d)}</b> → pubblica ({fmt(K1.e)}, {fmt(K1.n)}) · privata ({fmt(K1.d)}, {fmt(K1.n)})</p>
+      )}
+      {K1 ? (<>
+        <div className="row">
+          <div className="tabs" role="group" aria-label="Operazione">
+            <Btn small variant={tab === 'cifra' ? 'primary' : ''} aria-pressed={tab === 'cifra'} onClick={() => setTab('cifra')}>Cifra e decifra</Btn>
+            <Btn small variant={tab === 'firma' ? 'primary' : ''} aria-pressed={tab === 'firma'} onClick={() => setTab('firma')}>Firma e verifica</Btn>
+          </div>
+          <div className="tabs" role="group" aria-label="Tipo di messaggio">
+            <Btn small variant={modo === 'numero' ? 'primary' : ''} aria-pressed={modo === 'numero'} onClick={() => setModo('numero')}>Numero</Btn>
+            <Btn small variant={modo === 'testo' ? 'primary' : ''} aria-pressed={modo === 'testo'} onClick={() => setModo('testo')}>Parola</Btn>
+          </div>
+        </div>
+        {modo === 'numero'
+          ? <CampoNum label="Messaggio m (minore di n)" value={msg} onChange={setMsg} max={20} />
+          : <Field label="Parola (solo lettere)" htmlFor="rl-testo"><input id="rl-testo" className="input mono" value={testo} onChange={e2 => setTesto(e2.target.value.slice(0, 30))} /></Field>}
+        {errMsg ? <div className="feedback ko" role="status">{errMsg}</div> : corpo}
+      </>) : null}
+    </div>
+  );
+}
+
+function Hash() {
+  const [t, setT] = useState('Verifica di Sistemi e Reti: voto 8');
+  const [h, setH] = useState('');
+  const [nonDisp, setNonDisp] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    try {
+      if (!window.crypto || !window.crypto.subtle) { setNonDisp(true); return; }
+      window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)).then(buf => {
+        if (vivo) setH(Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join(''));
+      }).catch(() => setNonDisp(true));
+    } catch (x) { setNonDisp(true); }
+    return () => { vivo = false; };
+  }, [t]);
+  return (
+    <div className="sim">
+      <div className="sim-title">Impronta SHA-256 del documento</div>
+      <Field label="Documento" htmlFor="hash-in"><textarea id="hash-in" className="input" rows={2} value={t} onChange={e => setT(e.target.value)} /></Field>
+      {nonDisp ? <p className="small t-warn">Il browser non permette il calcolo di SHA-256 da questa pagina (serve un contesto sicuro).</p> :
+        <div className="out mono" style={{ fontSize: 'var(--fs-xs)', overflowWrap: 'anywhere' }} aria-live="polite">{h || ' '}</div>}
+      <p className="small muted">Cambia una sola lettera: l'impronta cambia completamente. Sono 256 bit, qualunque sia la lunghezza del documento.</p>
+    </div>
+  );
+}
+
+function CalcAttacco() {
+  const [n, setN] = useState('33');
+  const [e, setE] = useState('3');
+  const [c, setC] = useState('27');
+  const [ris, setRis] = useState(null);
+  const N = num(n), E = num(e), Cc = num(c);
+  const ok = N !== null && E !== null && Cc !== null && N > 3n && N < 100000000000000n;
+  const attacca = () => {
+    const t0 = performance.now();
+    const f = C.fattorizza(N);
+    const ms = performance.now() - t0;
+    if (f.fattori.length !== 2) { setRis({ errore: 'n non è il prodotto di due primi (fattori trovati: ' + f.fattori.map(String).join(' · ') + ').', ...f, ms }); return; }
+    const phi = (f.fattori[0] - 1n) * (f.fattori[1] - 1n), d = C.inversoModulare(E, phi);
+    if (d === null) { setRis({ errore: 'e ha divisori in comune con φ: non esiste d, non è una chiave RSA valida.', ...f, ms }); return; }
+    setRis({ ...f, ms, phi, d, m: C.potenzaModulare(Cc, d, N) });
+  };
+  const pre = (a, b, cc) => () => { setN(String(a)); setE(String(b)); setC(String(cc)); setRis(null); };
+  return (
+    <div className="sim">
+      <div className="sim-title">Attacco: rompere una chiave piccola</div>
+      <div className="tre">
+        <CampoNum label="n (pubblico)" value={n} onChange={v => { setN(v); setRis(null); }} max={14} />
+        <CampoNum label="e (pubblico)" value={e} onChange={v => { setE(v); setRis(null); }} max={14} />
+        <CampoNum label="c (intercettato)" value={c} onChange={v => { setC(v); setRis(null); }} max={14} />
+      </div>
+      <div className="row">
+        <Btn small onClick={pre(33, 3, 27)}>33</Btn><Btn small onClick={pre(3233, 17, 2790)}>3233</Btn>
+        <Btn small onClick={() => { const p = R.prossimoPrimo(10007), q = R.prossimoPrimo(10501), k = C.rsa.genera(p, q, 65537); setN(String(k.n)); setE('65537'); setC(String(C.rsa.cifra(123456, k.pub))); setRis(null); }}>n di 9 cifre</Btn>
+        <Btn small onClick={() => { const p = R.prossimoPrimo(1000003), q = R.prossimoPrimo(1000100), k = C.rsa.genera(p, q, 65537); setN(String(k.n)); setE('65537'); setC(String(C.rsa.cifra(123456, k.pub))); setRis(null); }}>n di 13 cifre</Btn>
+        <Btn variant="primary" onClick={attacca} disabled={!ok}>Fattorizza n</Btn>
+      </div>
+      {!ok ? <p className="small muted">Servono tre interi; n tra 4 e 99 999 999 999 999 (oltre sarebbe troppo lento da provare qui).</p> : null}
+      {ris && ris.errore ? <div className="feedback ko" role="status">{ris.errore}</div> : null}
+      {ris && !ris.errore ? (
+        <div className="stack">
+          <p className="eq">n = <b className="hl">{fmt(ris.fattori[0])} · {fmt(ris.fattori[1])}</b> <span className="muted">({fmt(ris.tentativi)} divisioni, {ris.ms.toFixed(1)} ms)</span></p>
+          <p className="eq">φ = {fmt(ris.fattori[0] - 1n)} × {fmt(ris.fattori[1] - 1n)} = {fmt(ris.phi)} → d = <b className="hl">{fmt(ris.d)}</b> <span className="muted">({fmt(E)} × {fmt(ris.d)} = 1 + multiplo di {fmt(ris.phi)})</span></p>
+          <p className="eq">m = c^d mod n = <b className="t-success">{fmt(ris.m)}</b> <span className="muted">(messaggio decifrato senza la chiave privata)</span></p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function DaLibro() {
+  const [t, setT] = useState('SI');
+  const s = C.normalizza(t).replace(/[^A-Z]/g, '').slice(0, 12);
+  const dizionario = useMemo(() => Array.from({ length: 26 }, (_, i) => ({ l: String.fromCharCode(65 + i), c: C.rsa.cifra(i + 1, K.pub) })), []);
+  const cif = s.split('').map(ch => C.rsa.cifra(ch.charCodeAt(0) - 64, K.pub));
+  const inv = Object.fromEntries(dizionario.map(x => [String(x.c), x.l]));
+  return (
+    <div className="sim">
+      <div className="sim-title">RSA «da libro» lettera per lettera (n = {String(K.n)}, e = {String(K.e)})</div>
+      <Field label="Messaggio" htmlFor="dl-in"><input id="dl-in" className="input mono" value={t} onChange={e => setT(e.target.value.slice(0, 12))} /></Field>
+      <p className="eq">Cifrato: <b className="hl">{cif.map(fmt).join(' ')}</b></p>
+      <p className="eq">L'attaccante cifra tutte le 26 lettere con la chiave <i>pubblica</i> e confronta: <b className="t-danger">{cif.map(c => inv[String(c)] || '?').join('')}</b></p>
+      <div className="lista-x" aria-label="Dizionario di tutte le lettere cifrate">
+        {dizionario.map(x => <span key={x.l} className={s.includes(x.l) ? 'si' : ''}>{x.l}→{x.c}</span>)}
+      </div>
+    </div>
+  );
+}
+
+/* costi relativi del crivello (NFS), RSA-896 = 1, barre in scala logaritmica */
+const COSTI = (() => {
+  const L = bit => { const ln = bit * Math.LN2; return Math.exp(Math.cbrt(64 / 9) * Math.cbrt(ln) * Math.pow(Math.log(ln), 2 / 3)); };
+  const rif = L(896);
+  const fmt = v => v === 1 ? '1' : v >= 1e9 ? '×' + Math.round(v / 1e9) + ' miliardi' : v >= 10 ? '×' + Math.round(v) : v.toFixed(v < 0.1 ? 3 : 2).replace('.', ',');
+  const col = b => b <= 896 ? 'var(--info)' : b === 1024 ? 'var(--warn)' : 'var(--danger)';
+  return [['RSA-768', 768], ['RSA-250', 829], ['RSA-260', 862], ['RSA-896', 896], ['RSA-1024', 1024], ['RSA-2048', 2048]].map(([nome, b]) => {
+    const v = L(b) / rif;
+    return { nome, valore: fmt(v), larg: Math.max(2, (Math.log10(v) + 2) / 12.6 * 100), colore: col(b) };
+  });
+})();
+
+/* reticolo 2D: griglia storta di punti, un bersaglio con rumore e il punto più vicino (calcolato, non scelto a mano) */
+const RETICOLO = (() => {
+  const B1 = [58, 9], B2 = [15, 46], O = [20, 14];
+  const pt = (i, j) => [O[0] + i * B1[0] + j * B2[0], O[1] + i * B1[1] + j * B2[1]];
+  const punti = [];
+  for (let i = -2; i <= 7; i++) for (let j = -2; j <= 6; j++) { const [x, y] = pt(i, j); if (x >= 10 && x <= 350 && y >= 10 && y <= 190) punti.push({ i, j, x, y }); }
+  const origine = pt(3, 2), bersaglio = [origine[0] + 13, origine[1] - 9];
+  const vicino = punti.reduce((m, p) => Math.hypot(p.x - bersaglio[0], p.y - bersaglio[1]) < Math.hypot(m.x - bersaglio[0], m.y - bersaglio[1]) ? p : m);
+  return { punti, bersaglio, vicino };
+})();
+
+function Reticolo() {
+  const { punti, bersaglio, vicino } = RETICOLO;
+  const alone = { paintOrder: 'stroke', stroke: 'var(--bg-card)', strokeWidth: 5, strokeLinejoin: 'round' };
+  return (
+    <svg viewBox="0 0 360 200" role="img" aria-label="Un reticolo di punti in due dimensioni, con un punto bersaglio spostato dal rumore e il punto del reticolo più vicino evidenziato" style={{ width: '100%', maxHeight: '100%', display: 'block' }}>
+      {punti.map(p => <circle key={p.i + ',' + p.j} cx={p.x} cy={p.y} r="3.5" fill="var(--text-muted)" />)}
+      <line x1={bersaglio[0]} y1={bersaglio[1]} x2={vicino.x} y2={vicino.y} stroke="var(--success-t)" strokeWidth="2" strokeDasharray="4 3" />
+      <circle cx={vicino.x} cy={vicino.y} r="9" fill="none" stroke="var(--success-t)" strokeWidth="3" />
+      <circle cx={vicino.x} cy={vicino.y} r="3.5" fill="var(--success-t)" />
+      <path d={'M' + bersaglio[0] + ' ' + (bersaglio[1] - 8) + ' l8 8 l-8 8 l-8 -8 z'} fill="var(--danger-t)" stroke="var(--bg-card)" strokeWidth="1.5" />
+      <text x={bersaglio[0] - 12} y={bersaglio[1] - 14} fontSize="13.5" fontWeight="700" fill="var(--danger-t)" textAnchor="end" style={alone}>bersaglio con rumore</text>
+      <text x={vicino.x - 14} y={vicino.y + 30} fontSize="13.5" fontWeight="700" fill="var(--success-t)" textAnchor="end" style={alone}>punto più vicino</text>
+    </svg>
+  );
+}
+
+/* ---------- le slide ---------- */
+
+const slides = [
+  { copertina: true, sezione: 'Apertura', titolo: 'RSA',
+    sottotitolo: 'Il cifrario a chiave pubblica, spiegato con un esempio che si fa a mano.',
+    note: ['Modulo centrale sulla crittografia asimmetrica. Tutto il modulo segue un solo esempio piccolo: Bob sceglie i primi 3 e 11, la chiave pubblica è (3, 33), la privata (7, 33), e Alice gli manda la parola CIAO. Servono solo due operazioni: elevare a potenza e prendere il resto di una divisione.', 'Ogni numero mostrato è calcolato dal motore del progetto. Chi vuole la matematica completa (modulo, Euclide esteso, φ, Eulero, potenza modulare, codice PHP) trova l\'approfondimento matematico del modulo.'] },
+
+  { sezione: 'Il problema', titolo: 'Il problema della chiave condivisa',
+    contenuto: () => (
+      <div className="stack">
+        <p className="lead">Con un cifrario simmetrico mittente e destinatario hanno <span className="hl">la stessa chiave</span>. Ma come se la scambiano, se il canale non è sicuro?</p>
+        <PersoneChiavi />
+        <Box type="warn" title="Due problemi">Distribuire la chiave in modo sicuro. Gestire un numero di chiavi che cresce con il quadrato delle persone.</Box>
+      </div>
+    ),
+    note: 'Riprendete DES: tutta la sicurezza sta nella chiave, che però va comunicata. Il cursore mostra la crescita quadratica del numero di chiavi simmetriche. La soluzione di RSA: due chiavi diverse, una pubblica e una privata.' },
+
+  { sezione: 'Storia', titolo: 'Come nasce la chiave pubblica',
+    contenuto: () => (
+      <div className="stack-lg">
+        <div className="tempo">
+          <div className="ev"><div className="anno">1973</div><p>Clifford Cocks, al GCHQ britannico, ideò un sistema equivalente a RSA. Rimase segreto fino al 1997.</p></div>
+          <div className="ev"><div className="anno">1976</div><p>Diffie e Hellman (con Merkle) pubblicano «New Directions in Cryptography»: scambio di chiavi su canale pubblico.</p></div>
+          <div className="ev"><div className="anno">1977</div><p>Rivest, Shamir e Adleman, al MIT, inventano RSA. Descrizione formale nel 1978.</p></div>
+          <div className="ev"><div className="anno">2000</div><p>Scade il brevetto statunitense di RSA: l'algoritmo diventa libero.</p></div>
+        </div>
+        <Box type="info" title="Il nome">RSA sono le iniziali dei tre autori: Rivest, Shamir, Adleman.</Box>
+      </div>
+    ),
+    note: 'Storia in due minuti. Diffie e Hellman propongono l\'idea e un metodo per accordarsi su una chiave; RSA è il primo cifrario a chiave pubblica pubblicato che serve anche per cifrare e firmare. Cocks e i colleghi del GCHQ (Ellis, Williamson) arrivarono prima ma non potevano parlarne: la desecretazione è del dicembre 1997. Il brevetto è scaduto nel settembre 2000.' },
+
+  { sezione: 'Idea', titolo: 'Due chiavi: una pubblica, una privata',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Flow steps={[
+          { icon: '🧑', label: 'Bob', sub: 'genera le due chiavi', color: 'var(--info)' },
+          { icon: '📢', label: 'Pubblica la chiave pubblica', sub: 'la vedono tutti', color: 'var(--accent)' },
+          { icon: '🧑‍💻', label: 'Alice', sub: 'cifra con la pubblica di Bob', color: 'var(--accent)' },
+          { icon: '🔒', label: 'Messaggio cifrato', sub: 'circola in chiaro sulla rete', color: 'var(--danger)' },
+          { icon: '🔑', label: 'Bob decifra', sub: 'con la sua privata', color: 'var(--success)' },
+        ]} />
+        <Grid cols={2}>
+          <Box type="info" title="Il lucchetto aperto">La chiave pubblica è un lucchetto aperto: chiunque può chiuderlo, solo Bob ha la chiave per riaprirlo.</Box>
+          <Box type="warn" title="Condizione">Dalla chiave pubblica non deve essere possibile ricavare quella privata (se non con un lavoro impraticabile).</Box>
+        </Grid>
+      </div>
+    ),
+    note: 'Analogia del lucchetto: Bob spedisce in giro molti lucchetti aperti. Chi vuole scrivergli ne chiude uno su una scatola. Nessuno dovrà mai comunicare un segreto in anticipo. Ricordate agli studenti che il «lucchetto» è un calcolo matematico: nel resto del modulo si vede quale.' },
+
+  { sezione: 'Lo strumento', titolo: 'L\'unico calcolo nuovo: il resto',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Grid cols={2} stretch>
+          <Card tone="info"><h3>Lo fai già con l'orologio</h3><p>Sono le 10: tra 5 ore che ore sono? Non le 15, ma le <b className="hl">3</b>. Hai tenuto il resto della divisione per 12.</p><p className="eq">15 = 1 × 12 + <b className="hl">3</b> → 15 mod 12 = 3</p></Card>
+          <Card tone="accent"><h3>In RSA si fa lo stesso</h3><p>Al posto di 12 c'è un numero <b>n</b>. Si scrive <span className="mono hl">mod n</span> e si legge «resto della divisione per n».</p><p className="eq">2187 = 66 × 33 + <b className="hl">9</b> → 2187 mod 33 = 9</p></Card>
+        </Grid>
+        <Resto />
+        <Box type="tip" title="Tutto qui">RSA usa solo due operazioni: <b>elevare a potenza</b> e <b>prendere il resto</b>. Il resto è sempre più piccolo di n: i numeri non scappano mai.</Box>
+      </div>
+    ),
+    note: 'L\'unica idea nuova del modulo. Partite dall\'orologio: dopo le 12 si ricomincia da capo, quindi si tiene il resto della divisione per 12. «mod» è solo il nome di questa operazione. Fate provare il calcolatore: 2187 diviso 33 fa 66 con resto 9. Con la calcolatrice del telefono: 2187 ÷ 33 = 66,27…; si prende la parte intera 66, poi 2187 − 66 × 33 = 9. Il 2187 e il 33 non sono a caso: si ritrovano nella decifratura.' },
+
+  { sezione: 'Chiavi', titolo: 'Bob prepara le sue chiavi',
+    contenuto: () => (
+      <div className="stack">
+        <Steps steps={[
+          { title: '1. Due numeri primi', content: <p className="eq">p = <b className="hl">3</b>, q = <b className="hl">11</b> <span className="small muted">(li tiene segreti; nella realtà hanno più di 300 cifre)</span></p> },
+          { title: '2. Li moltiplica', content: <p className="eq">n = 3 × 11 = <b className="hl">{String(K.n)}</b> <span className="small muted">(pubblico)</span></p> },
+          { title: '3. Il numero segreto φ', content: <p className="eq">φ = (3 − 1) × (11 − 1) = 2 × 10 = <b className="hl">{String(K.phi)}</b> <span className="small muted">(si legge «fi»; per calcolarlo servono p e q)</span></p> },
+          { title: '4. Sceglie e', content: <p className="eq">e = <b className="hl">{String(K.e)}</b> <span className="small muted">(un numero senza divisori in comune con 20: 3 va bene, 2 e 5 no)</span></p> },
+          { title: '5. Trova d con la tabellina', content: <div className="stack"><p className="small">Serve un d tale che <span className="mono">3 × d</span> sia <b>1 in più</b> di un multiplo di 20.</p><div className="lista-x">{TABELLINA.map((v, i) => <span key={i} className={v % K.phi === 1n ? 'si' : ''}>3×{i + 1}={String(v)}</span>)}</div><p className="eq">21 = 20 + 1 → d = <b className="hl">{String(K.d)}</b></p></div> },
+        ]} />
+        <div className="due">
+          <div className="chiave pub"><b>Chiave pubblica</b> (la vedono tutti)<br /><span className="mono">e = {String(K.e)}, n = {String(K.n)}</span></div>
+          <div className="chiave priv"><b>Chiave privata</b> (solo Bob)<br /><span className="mono">d = {String(K.d)}, n = {String(K.n)}</span></div>
+        </div>
+      </div>
+    ),
+    note: 'Cinque passi da scoprire con le frecce, tutti a mente. Il punto chiave: n = 33 è pubblico, ma il 20 no, perché per calcolarlo bisogna sapere che 33 = 3 × 11. Il passo 4: e non deve avere divisori in comune con 20, altrimenti il passo 5 non trova nessun d (provate con e = 2: 2 × d è sempre pari, non può essere 21, 41, 61…). Il passo 5 si fa con la tabellina: si cerca il primo multiplo di 3 che supera di uno un multiplo di 20. Nella realtà d si trova con un algoritmo (Euclide esteso, nelle slide di approfondimento), ma l\'idea è questa. Alla fine Bob butta via 3, 11 e 20: gli bastano d e n.' },
+
+  { sezione: 'Cifrare', titolo: 'Alice cifra «CIAO»',
+    contenuto: () => (
+      <div className="stack">
+        <Glow><p className="center">Regola: <b>eleva alla e = {String(K.e)}</b>, poi <b>tieni il resto della divisione per {String(K.n)}</b> → <span className="mono hl">c = m<sup>{String(K.e)}</sup> mod {String(K.n)}</span></p></Glow>
+        <Table mono center head={['Lettera', 'Numero m', <>m<sup>3</sup></>, 'Divisione per 33', 'Cifrato c']} rows={LETTERE.map(x => [x.l, String(x.m), G(x.me), DIV(x.me, K.n), <b className="hl">{String(x.c)}</b>])} />
+        <p className="lead center">Alice spedisce: <span className="mono hl">{LETTERE.map(x => String(x.c)).join('  ')}</span></p>
+        <p className="small muted">Le lettere diventano numeri: A = 1, B = 2 … Z = 26 (tutti minori di 33). Alice usa solo la chiave pubblica: chiunque potrebbe fare lo stesso calcolo.</p>
+      </div>
+    ),
+    note: 'Calcolo da fare con la classe, anche alla lavagna. C = 3: 3³ = 27, più piccolo di 33, resta 27. I = 9: 9³ = 729 = 22 × 33 + 3, quindi 3. A = 1: 1 elevato a qualunque numero fa 1, e il cifrato è ancora 1. Fatelo notare: con numeri così piccoli alcune lettere non cambiano (A, J, K, L, U, V, W); è uno dei difetti dell\'RSA giocattolo, ripreso nella slide sull\'RSA «da libro». O = 15: 15³ = 3375 = 102 × 33 + 9. Nessun segreto è stato usato: Alice conosce solo e = 3 e n = 33.' },
+
+  { sezione: 'Decifrare', titolo: 'Bob decifra: torna «CIAO»',
+    contenuto: () => (
+      <div className="stack">
+        <Glow><p className="center">Stessa regola, con il numero segreto: <b>eleva alla d = {String(K.d)}</b>, poi <b>resto per {String(K.n)}</b> → <span className="mono hl">m = c<sup>{String(K.d)}</sup> mod {String(K.n)}</span></p></Glow>
+        <Table mono center head={['Cifrato c', <>c<sup>7</sup></>, 'Divisione per 33', 'Numero', 'Lettera']} rows={LETTERE.map(x => [String(x.c), G(x.cd), DIV(x.cd, K.n), <b className="t-success">{String(x.back)}</b>, <b className="t-success">{x.l}</b>])} />
+        <Box type="info" title="Solo Bob conosce il 7">Chi intercetta 27 3 1 9 conosce la chiave pubblica (3 e 33), ma senza il 7 non sa tornare indietro.</Box>
+      </div>
+    ),
+    note: 'Si torna alle lettere di partenza. I numeri si verificano con la calcolatrice del telefono: 3⁷ = 2187 e 2187 = 66 × 33 + 9, cioè I (lo stesso 2187 della slide sul resto). 27⁷ ha 11 cifre: girate il telefono in orizzontale (calcolatrice scientifica), altrimenti il display passa alla notazione esponenziale e il resto si perde. Con numeri veri le potenze sarebbero gigantesche: il computer prende il resto a ogni passo e i numeri restano piccoli (potenza modulare, nelle slide di approfondimento). Domanda naturale: perché elevando alla 7 si torna indietro? Slide seguente.' },
+
+  { sezione: 'Perché funziona', titolo: 'Perché si torna indietro',
+    contenuto: () => (
+      <div className="stack">
+        <p className="lead">Cifrare eleva alla 3, decifrare alla 7: in tutto si eleva alla <span className="hl">3 × 7 = 21</span>.</p>
+        <Giro />
+        <Box type="tip" title="Il trucco">Con il resto per 33, dopo <b>20</b> passi si torna sempre al numero di partenza (molti numeri ci tornano già dopo 10: va bene lo stesso, perché 20 ne è un multiplo). Per questo alla potenza <b>21 = 20 + 1</b> si ritrova il numero iniziale. Ed ecco perché Bob ha scelto d in modo che 3 × d = 1 in più di un multiplo di 20.</Box>
+      </div>
+    ),
+    note: 'Niente dimostrazione: si guarda. Muovete il cursore: per ogni numero da 1 a 32, la potenza 21 restituisce il numero di partenza. Con n = 33 il giro di ogni numero è lungo 10 o meno (per 2 si torna già alla potenza 11): φ = 20 è un multiplo di tutti i giri, ed è il numero che Bob sa calcolare. Alla 21 ci si ritrova sempre. Perché proprio 20? È φ = (3 − 1) × (11 − 1): è un teorema di Eulero, che chi vuole trova nelle slide di approfondimento. Messaggio da portare a casa: e e d si annullano a vicenda perché e × d = 1 + un multiplo di φ, e solo chi conosce p e q può calcolare φ.' },
+
+  { sezione: 'Firma', titolo: 'La firma digitale: stesse chiavi, ruoli invertiti',
+    contenuto: () => (
+      <div className="stack">
+        <Flow steps={[
+          { icon: '✍️', label: 'Bob firma', sub: 'eleva alla d, la sua PRIVATA', color: 'var(--danger)' },
+          { icon: '📨', label: 'Invio', sub: '(messaggio m, firma s)', color: 'var(--accent)' },
+          { icon: '🔍', label: 'Chiunque verifica', sub: 'eleva alla e, la PUBBLICA', color: 'var(--info)' },
+          { icon: '✅', label: 'Uguale a m?', sub: 'sì: autentico', color: 'var(--success)' },
+        ]} />
+        <Grid cols={2} stretch>
+          <Card tone="danger"><h3>Bob firma la lettera B = {String(FIRMA_M)}</h3><p className="eq">{String(FIRMA_M)}<sup>{String(K.d)}</sup> = {G(POT(FIRMA_M, K.d))}</p><p className="eq">{DIV(POT(FIRMA_M, K.d), K.n)} → firma <b className="hl">{String(FIRMA_S)}</b></p></Card>
+          <Card tone="info"><h3>Chiunque verifica la firma {String(FIRMA_S)}</h3><p className="eq">{String(FIRMA_S)}<sup>{String(K.e)}</sup> = {G(POT(FIRMA_S, K.e))}</p><p className="eq">{DIV(POT(FIRMA_S, K.e), K.n)} → <b className="t-success">{String(C.potenzaModulare(FIRMA_S, K.e, K.n))}</b> = B ✓</p></Card>
+        </Grid>
+        <p className="small muted">Solo chi conosce il 7 può produrre una firma che, elevata alla 3, ridà il messaggio: prova che l'ha scritto Bob e che nessuno l'ha cambiato.</p>
+      </div>
+    ),
+    note: 'Stesse chiavi, ordine invertito: Bob eleva alla 7 (privata), chiunque controlla elevando alla 3 (pubblica). Funziona per lo stesso motivo di prima: in tutto si eleva alla 21, e alla 21 si torna al numero di partenza. Con i numeri dell\'esempio: 2⁷ = 128 = 3 × 33 + 29, firma 29; 29³ = 24389 = 739 × 33 + 2, torna B. La firma non nasconde il messaggio: serve a provare chi l\'ha scritto e che non è stato modificato.' },
+
+  { sezione: 'Firma', titolo: 'Si firma l\'impronta, non il documento',
+    contenuto: () => (
+      <div className="stack">
+        <Hash />
+        <Grid cols={2}>
+          <Box type="info" title="Perché l'hash">Firmare direttamente un documento lungo richiederebbe molti blocchi RSA, lenti. Si firma una sua impronta di lunghezza fissa.</Box>
+          <Box type="tip" title="Verifica">Chi riceve ricalcola l'impronta, applica la chiave pubblica alla firma e confronta i due risultati.</Box>
+        </Grid>
+      </div>
+    ),
+    note: 'Cenno all\'hash: SHA-256 produce 256 bit per qualsiasi input, ed è praticamente impossibile trovare due documenti con la stessa impronta. L\'impronta qui sopra è calcolata davvero dal browser mentre scrivete. Nei sistemi reali la firma applica uno schema con padding (PSS), non la semplice potenza. Gli hash sono approfonditi nel laboratorio OpenSSL.' },
+
+  { sezione: 'Chi fa cosa', titolo: 'Chi può fare cosa',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Table head={['Obiettivo', 'Chi opera', 'Chiave usata', 'Chi controlla', 'Chiave usata']} rows={[
+          ['Riservatezza (cifrare)', 'Mittente', 'Pubblica del destinatario', 'Destinatario (decifra)', 'Privata del destinatario'],
+          ['Autenticità (firmare)', 'Autore', 'Privata dell\'autore', 'Chiunque (verifica)', 'Pubblica dell\'autore'],
+        ]} />
+        <Grid cols={2}>
+          <Box type="success" title="Tutti possono">Cifrare per Bob e verificare le firme di Bob: serve solo la sua chiave pubblica.</Box>
+          <Box type="danger" title="Solo Bob può">Decifrare i messaggi per Bob e firmare a nome di Bob: serve la sua chiave privata.</Box>
+        </Grid>
+        <p className="small muted">Cifrare e firmare si possono combinare: firma con la propria privata e cifra con la pubblica del destinatario.</p>
+      </div>
+    ),
+    note: 'Tabella da far ricostruire agli studenti: partite da «chi ha il segreto?». Per cifrare il segreto è del destinatario; per firmare è del firmatario. Errore frequente: «si firma con la chiave pubblica». Esercizio rapido: Alice vuole spedire a Bob un messaggio riservato e firmato: quali chiavi usa, in che ordine?' },
+
+  { sezione: 'Prova tu', titolo: 'Prova tu: cifra, decifra, firma',
+    contenuto: () => (
+      <div className="stack">
+        <RsaLab />
+        <div className="row">
+          <ActivityBadge href="simulazione-rsa.html" label="Simulatore RSA per smartphone" icon="📱" />
+          <ActivityBadge href="gioco-rsa-di-classe.html" label="RSA di classe (gioco)" icon="🎲" />
+        </div>
+      </div>
+    ),
+    note: 'Il calcolatore parte dall\'esempio delle slide: p = 3, q = 11, e = 3 e la parola CIAO. Fate cambiare la parola, poi passate a «Firma e verifica». Poi provate altri primi, per esempio 5 e 11 con e = 3: il calcolatore trova d da solo. Se e ha divisori in comune con φ compare un errore: è il passo 4 delle chiavi. Con primi più grandi (61 e 53, e = 17) le lettere si cifrano a coppie: sono nell\'approfondimento matematico.' },
+
+  { sezione: 'Sicurezza', titolo: 'Perché è sicuro: il nemico deve fattorizzare n',
+    contenuto: () => (
+      <div className="stack">
+        <p>L'attaccante vede n = {String(K.n)} ed e = {String(K.e)}. Per trovare d gli serve φ = 20, e per φ deve scoprire che <span className="mono hl">33 = 3 × 11</span>. Con 33 ci vuole un attimo.</p>
+        <CalcAttacco />
+        <div className="row"><ActivityBadge href="gioco-rsa-di-classe.html" label="Gioco: modalità attaccante" icon="🕵️" /></div>
+      </div>
+    ),
+    note: 'Premete «Fattorizza n» con 33: il calcolatore trova 3 × 11, poi φ = 20, poi d = 7, e decifra 27 in 3 (la C) senza la chiave privata. Poi 3233 (61 × 53), poi n di 9 e di 13 cifre: il numero di divisioni cresce con la radice di n. Il risultato mostra tutta la catena: p, q, φ, d e messaggio. Con 2048 bit nessuna di queste operazioni è fattibile. Il pulsante per la gara «rompi la chiave del compagno» è nel gioco di classe.' },
+
+  { sezione: 'Sicurezza', titolo: 'Con 2048 bit: un altro mondo',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Table mono head={['', 'Esempio', 'RSA-2048']} rows={[
+          ['Cifre di n', String(K.n).length + ' (n = ' + String(K.n) + ')', String(CIFRE_2048)],
+          ['Divisioni da provare', String(C.fattorizza(K.n).tentativi), 'un numero di ' + CIFRE_RADICE + ' cifre'],
+        ]} />
+        <Box type="danger" title="Un confronto">Anche facendo un miliardo di miliardi di divisioni al secondo servirebbe un numero di secondi con circa {CIFRE_RADICE - 18} cifre. L'universo ha circa 400 milioni di miliardi di secondi: un numero di 18 cifre.</Box>
+        <p className="small muted">Esistono algoritmi molto più rapidi della divisione per tentativi, ma restano impraticabili a questa dimensione: vedi i record di fattorizzazione.</p>
+      </div>
+    ),
+    note: 'Numeri calcolati con interi grandi: 2^2048 ha 617 cifre decimali; la radice quadrata è circa 2^1024; la divisione per tentativi salta i numeri pari e prova circa metà dei candidati, cioè circa 2^1023, un numero di 308 cifre. È un confronto illustrativo con un computer ipotetico da 10^18 operazioni al secondo, ben oltre ciò che esiste. Gli algoritmi reali (crivello dei campi di numeri) sono sub-esponenziali ma non cambiano la conclusione.' },
+
+  { sezione: 'Sicurezza', titolo: 'I record di fattorizzazione',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Table hlRow={6} head={['Numero', 'Cifre', 'Bit', 'Quando e chi', 'Calcolo']} rows={[
+          ['RSA-129', '129', '426', '1994', ''],
+          ['RSA-768', '232', '768', '2009', ''],
+          ['RSA-240', '240', '795', '2019', ''],
+          ['RSA-250', '250', '829', '2020', 'circa 2.700 anni-core'],
+          ['RSA-260', '260', '862', '3 settembre 2026, Eric Lu (Cognition), crivello su GPU scritto con l\'agente Devin', 'circa 4.900 GPU-giorni'],
+          ['RSA-896', '270', '896', '19 settembre 2026, Stephen A. Weis (Anthropic), con l\'aiuto di Claude', 'circa 30 GPU-anni'],
+          ['RSA-2048', '617', '2048', 'non fattorizzato', ''],
+        ]} />
+        <Box type="info" title="Settembre 2026: da 829 a 896 bit">Fermo dal 2020, in pochi giorni il record è salito di 67 bit grazie alle GPU e all'IA usata per scrivere il software. La matematica è la stessa del 2020: non c'è un algoritmo nuovo. RSA-896 ha usato fino a 2.048 GPU per circa 10 giorni, su capacità inutilizzata.</Box>
+        <p className="small muted">Fonti: sfide RSA Laboratories; annunci dei team di ricerca (CADO-NFS, INRIA) per i record fino al 2020; annunci di Eric Lu e di Stephen A. Weis per RSA-260 e RSA-896.</p>
+      </div>
+    ),
+    note: 'RSA-129 (1994, sfida lanciata da Martin Gardner nel 1977), RSA-768 (2009), RSA-250 (febbraio 2020, circa 2.700 anni-core su processori Xeon Gold 6130; il precedente RSA-240 è del novembre 2019). RSA-260 (862 bit) è stato completato il 3 settembre 2026 da Eric Lu (Cognition) con un crivello su GPU sviluppato con l\'agente Devin, circa 4.900 GPU-giorni. RSA-896 (270 cifre, 896 bit) è stato completato il 19 settembre 2026 da Stephen A. Weis (Anthropic) con l\'aiuto di Claude: circa 30 GPU-anni, fino a 2.048 GPU per circa 10 giorni, su capacità inutilizzata. Punto da far notare: in un mese il record è passato da 829 a 896 bit. Il merito è dell\'hardware (GPU) e del software scritto con l\'IA, non di una matematica nuova. Il crivello dei campi di numeri è lo stesso. Non sono record per tutti i tipi di numeri, ma i traguardi usati come riferimento.' },
+
+  { sezione: 'Sicurezza', titolo: 'L\'IA ha rotto RSA-2048?',
+    contenuto: () => (
+      <div className="stack-lg">
+        <CompareTwo
+          left={{ title: 'Cosa si è detto', icon: '💬', color: 'var(--warn)', points: [
+            'A fine novembre 2026 sui social circola la voce che un laboratorio di IA abbia rotto RSA-2048.',
+            'Elon Musk la rilancia: «l\'ho sentito da più persone».',
+          ] }}
+          right={{ title: 'Cosa è verificato', icon: '✅', color: 'var(--success)', points: [
+            'Nessuna fattorizzazione di RSA-2048 è stata pubblicata.',
+            'Il record pubblico è RSA-896.',
+            'Il 2 dicembre 2026 la NSA ha scritto un avviso ufficiale (slide seguente). Non dice che RSA sia stato rotto.',
+          ] }}
+        />
+        <Box type="warn" title="Verdetto">Nessuna rottura pubblica di RSA-2048. Ma il 2 dicembre 2026 la NSA segnala scoperte dell'IA non rese pubbliche (slide seguente).</Box>
+      </div>
+    ),
+    note: 'A fine novembre la voce mescolava tre fatti veri: il record RSA-896, l\'attacco a HAWK e gli articoli di Anthropic sui reticoli. Nessuno dei tre riguarda RSA-2048, e nessuna fattorizzazione di RSA-2048 è stata pubblicata. Una voce rilanciata da una persona famosa resta una voce. Poi, il 2 dicembre 2026, è arrivato un avviso ufficiale della NSA: la situazione è cambiata, e la vediamo nella slide seguente. Il verdetto quindi è sfumato: nessuna rottura pubblica, ma una segnalazione ufficiale di scoperte non pubbliche. Le indicazioni della NSA non dicono che RSA sia stato rotto. Domanda alla classe: «Cosa vi servirebbe per crederci?». Risposta attesa: i due fattori primi pubblicati. Chiunque può verificarli con una moltiplicazione: se p · q dà il numero RSA-2048, la fattorizzazione è vera. Senza fattori, nessuna prova pubblica.' },
+
+  { sezione: 'Sicurezza', titolo: '2 dicembre 2026: l\'avviso della NSA',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Grid cols={3} stretch>
+          <Card tone="danger"><h3>La NSA</h3><p className="small">Le aziende di IA più avanzate le hanno comunicato scoperte che toccano la sicurezza di alcuni sistemi crittografici in uso. Chiede di «accelerare immediatamente» il passaggio al post-quantistico. Dice che gli avversari raccolgono già dati cifrati per leggerli in futuro.</p></Card>
+          <Card tone="info"><h3>Le aziende</h3><p className="small">Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI e Oracle «sostengono con forza» la migrazione agli standard del NIST «il prima possibile». Non dicono chi ha fatto le scoperte né quali sono: non sono pubbliche.</p></Card>
+          <Card tone="success"><h3>Il governo</h3><p className="small">NSA, CISA e Office of the National Cyber Director dicono insieme che questi progressi «non rappresentano una minaccia immediata e diffusa».</p></Card>
+        </Grid>
+        <Box type="warn" title="Applichiamo la lista di controllo">
+          <ul>
+            <li><b>Fonte primaria</b>: sì, la NSA.</li>
+            <li><b>Risultati verificabili</b>: no, non sono pubblici.</li>
+            <li><b>Esperti</b>: il governo stesso parla di minaccia non immediata; i dettagli non sono ancora verificabili da fuori.</li>
+          </ul>
+          <p><b>Conclusione</b>: non si sa cosa sia stato scoperto, ma tutti dicono di migrare adesso.</p>
+        </Box>
+      </div>
+    ),
+    note: 'Fatti del 2 dicembre 2026. La NSA scrive che le aziende di IA più avanzate hanno comunicato al governo, in modo responsabile, «scoperte recenti che impattano la sicurezza di alcuni sistemi crittografici in uso». Chiede ai sistemi di sicurezza nazionale di «accelerare immediatamente» la migrazione. Le indicazioni non dicono che RSA sia stato rotto; come soluzione temporanea suggeriscono chiavi più grandi, per esempio RSA a 3072 bit. Il CEO di Cloudflare, Matthew Prince, ha scritto di considerare a rischio tutto ciò che usa RSA o le curve ellittiche e di chiamare il post-quantistico «forse, più correttamente, post-IA»; Cloudflare ha anticipato al 2027 la sua migrazione completa. Non è noto se l\'avviso riguardi gli articoli di Anthropic sui reticoli del 30 novembre 2026: non fate collegamenti che le fonti non fanno. Le scoperte non sono pubbliche, quindi non possiamo verificarle: lo diciamo apertamente. Domanda alla classe: «Perché si chiede di migrare se non c\'è una minaccia immediata?». Risposta: raccogli oggi, decifra domani. Chi registra dati cifrati adesso li potrà leggere quando la crittografia sarà rotta, e la migrazione richiede anni.' },
+
+  { sezione: 'Sicurezza', titolo: 'Quanto manca a 2048 bit',
+    contenuto: () => (
+      <div className="stack-lg">
+        <div className="stack">
+          {COSTI.map(r => (
+            <div key={r.nome} className="row" style={{ alignItems: 'center' }}>
+              <span className="mono small" style={{ width: '9.5em', flex: '0 0 auto' }}>{r.nome}</span>
+              <div className="grow" style={{ background: 'var(--bg-light)', borderRadius: 6, height: 22 }}>
+                <div style={{ width: r.larg + '%', height: '100%', borderRadius: 6, background: r.colore }} />
+              </div>
+              <span className="mono small" style={{ width: '7.5em', flex: '0 0 auto', textAlign: 'right' }}>{r.valore}</span>
+            </div>
+          ))}
+        </div>
+        <p className="small muted">Costo relativo rispetto a RSA-896 = 1, su scala logaritmica: ogni tacca è un fattore 10 in più.</p>
+        <Box type="warn" title="Il conto">30 GPU-anni × 35 miliardi ≈ mille miliardi di GPU-anni. L'IA ha accelerato il lavoro portando il software su GPU, ma non ha cambiato la matematica. RSA-1024 va dismesso. RSA-2048 regge, per quanto si sa pubblicamente.</Box>
+      </div>
+    ),
+    note: 'Stima euristica del crivello dei campi di numeri: L = exp((64/9)^(1/3) · (ln n)^(1/3) · (ln ln n)^(2/3)), con ln n = bit · ln 2. I valori sono rapporti rispetto a RSA-896 (calcolati con Node). RSA-768 circa 0,025; RSA-250 (829 bit) circa 0,15; RSA-260 (862 bit) circa 0,39; RSA-896 = 1; RSA-1024 circa 30 volte; RSA-2048 circa 35 miliardi di volte. È una stima: ignora le costanti e la memoria necessaria, che per 2048 bit sarebbe un ostacolo in più. Messaggio: l\'IA ha velocizzato il lavoro (software su GPU), non ha cambiato la matematica nota. 30 GPU-anni × 35 miliardi sono circa mille miliardi di GPU-anni. La conclusione vale per quanto si sa pubblicamente: l\'avviso della NSA del 2 dicembre 2026 parla di scoperte non pubbliche, che questo conto non può includere.' },
+
+  { sezione: 'Sicurezza', titolo: 'Cosa ha fatto davvero l\'IA in crittografia',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Grid cols={3} stretch>
+          <Card tone="info"><h3>HAWK · luglio 2026</h3><p className="small">Claude Mythos Preview trova un attacco migliore a uno schema di firma post-quantistico candidato al concorso NIST. Per HAWK-256 la fatica per trovare la chiave scende da 2<sup>64</sup> a 2<sup>38</sup>: la «forza» delle chiavi si dimezza. Non è in uso.</p><Chip color="success">impatto pratico: nessuno</Chip></Card>
+          <Card tone="accent"><h3>AES ridotto</h3><p className="small">Attacco a un AES-128 con 7 giri su 10, da 200 a 800 volte più veloce dei precedenti. Servono però 2<sup>105</sup> testi scelti: impraticabile. L'AES completo è intatto.</p><Chip color="success">impatto pratico: nessuno</Chip></Card>
+          <Card tone="info"><h3>Reticoli · 30 novembre 2026</h3><p className="small">Quattro articoli teorici di Anthropic, con dimostrazioni verificate al computer (Lean): un algoritmo quantistico per problemi su reticoli strutturati, la matematica di ML-KEM e ML-DSA. Nessun effetto alle dimensioni usate davvero. Di RSA non parlano.</p><Chip color="success">impatto pratico: nessuno</Chip></Card>
+        </Grid>
+        <Box type="tip" title="Il principio di Kerckhoffs al lavoro">Gli algoritmi sono pubblici e vengono messi alla prova, ora anche dall'IA, prima di essere usati.</Box>
+      </div>
+    ),
+    note: 'Tre risultati reali, nessuno pratico. HAWK: schema di firma a reticoli candidato al concorso NIST; l\'attacco abbassa lo sforzo stimato per HAWK-256 da 2^64 a 2^38, cioè dimezza i bit di sicurezza; lo schema non è in uso. AES: versione ridotta di AES-128 (7 giri su 10), attacco da 200 a 800 volte più veloce dei precedenti, ma con 2^105 testi scelti. Reticoli: quattro articoli teorici del 30 novembre 2026, con dimostrazioni verificate in Lean. Ogni risultato è costato circa 100.000 dollari di uso del modello. C\'è stata divulgazione responsabile agli autori e al NIST. Collegamento al principio di Kerckhoffs: la sicurezza sta nella chiave, non nel segreto dell\'algoritmo; per questo gli algoritmi pubblici si possono attaccare e migliorare prima dell\'uso.' },
+
+  { sezione: 'Sicurezza', titolo: 'Come leggere una notizia di crittografia',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Grid cols={2} stretch>
+          <Card tone="info"><h3>1. Fonte primaria</h3><p className="small">C'è un articolo o un annuncio del gruppo che ha fatto il lavoro?</p></Card>
+          <Card tone="info"><h3>2. Risultati verificabili</h3><p className="small">Sono pubblicati? Per RSA: i due fattori primi.</p></Card>
+          <Card tone="info"><h3>3. Ripetibilità</h3><p className="small">Altri possono ripetere il risultato?</p></Card>
+          <Card tone="info"><h3>4. Esperti indipendenti</h3><p className="small">Cosa dicono i crittografi che non hanno interessi in gioco?</p></Card>
+        </Grid>
+        <Box type="warn" title="Il rischio vero: raccogli oggi, decifra domani">Chi registra dati cifrati ora potrà leggerli in futuro: con un computer quantistico, o con scoperte non ancora pubbliche, come segnala la NSA. Per questo si migra al post-quantistico (ML-KEM): come si vede più avanti.</Box>
+      </div>
+    ),
+    note: 'Lista di controllo da applicare a ogni titolo allarmante. Proponete la voce su RSA-2048 e fate fare il controllo agli studenti: fonte primaria assente, fattori non pubblicati, nessuna ripetizione. Poi applicatela all\'avviso della NSA della slide precedente: la fonte primaria c\'è, ma i risultati non sono verificabili e non si sa cosa sia stato scoperto. Questo non significa che l\'avviso vada ignorato: significa distinguere «non verificabile» da «falso». Poi il rischio vero: «raccogli oggi, decifra domani» (harvest now, decrypt later) significa che dati cifrati e registrati adesso potrebbero essere decifrati tra anni, quando esisterà un computer quantistico abbastanza grande. Per i dati che devono restare segreti a lungo, la migrazione a ML-KEM comincia ora, e dopo l\'avviso della NSA la sua urgenza è aumentata. Qui «oggi» è solo un modo di dire: nessun riferimento ad altre lezioni.' },
+
+  { sezione: 'Sicurezza', titolo: 'Dimensioni consigliate',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Table head={['Modulo RSA', 'Sicurezza equivalente', 'Giudizio']} rows={[
+          ['1024 bit', '80 bit', 'Non più accettabile'],
+          ['2048 bit', '112 bit', 'Minimo attuale'],
+          ['3072 bit', '128 bit', 'Consigliato per i nuovi sistemi'],
+          ['7680 bit', '192 bit', 'Alta sicurezza'],
+          ['15360 bit', '256 bit', 'Massima sicurezza (poco pratico)'],
+        ]} />
+        <p className="small muted">Valori della raccomandazione NIST SP 800-57. «Sicurezza equivalente»: lavoro paragonabile alla forza bruta su una chiave simmetrica di quella lunghezza.</p>
+        <Box type="tip" title="Notare">Per avere la stessa sicurezza di AES a 128 bit serve una chiave RSA di 3072 bit. Un motivo in più per usare RSA solo dove serve (slide sul confronto con DES).</Box>
+      </div>
+    ),
+    note: 'Tabella NIST SP 800-57 Parte 1 (tabella dei livelli di sicurezza). Le raccomandazioni evolvono: controllate sempre le fonti aggiornate (NIST, ENISA, BSI). L\'e usato nella pratica è quasi sempre 65537. I numeri 80/112/128/192/256 sono bit di sicurezza, non lunghezza della chiave RSA.' },
+
+  { sezione: 'Debolezze', titolo: 'RSA «da libro» è insicuro',
+    contenuto: () => (
+      <div className="stack">
+        <p>Il nostro esempio cifra lettera per lettera, e ogni lettera dà sempre lo stesso numero: è una <span className="hl">sostituzione monoalfabetica</span>, come Cesare. L'attaccante cifra tutte le lettere con la chiave pubblica e confronta.</p>
+        <DaLibro />
+      </div>
+    ),
+    note: 'Dimostrazione del limite, con la chiave dell\'esempio (3, 33): l\'attaccante cifra le 26 lettere e costruisce un dizionario di 26 voci con la sola chiave pubblica. Sono evidenziate le lettere del messaggio. Notate le lettere che non cambiano (A, J, K, L, U, V, W): con numeri piccoli succede. Se i messaggi possibili sono pochi («SI/NO», un voto, un PIN) vale la stessa idea anche con 2048 bit: per questo RSA non si usa mai «da libro». La soluzione è il padding casuale, slide seguente.' },
+
+  { sezione: 'Debolezze', titolo: 'Il padding e gli usi veri',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Grid cols={2} stretch>
+          <Card tone="danger"><h3>Problemi dell'RSA «da libro»</h3><ul className="small"><li>Deterministico: stessa m, stesso c.</li><li>Messaggi corti: se m^e &lt; n basta una radice e-esima, senza modulo.</li><li>Malleabile: dai cifrati si costruiscono altri cifrati validi.</li></ul></Card>
+          <Card tone="success"><h3>Rimedio: il padding</h3><ul className="small"><li><b>OAEP</b> per cifrare: aggiunge casualità e struttura.</li><li><b>PSS</b> per firmare.</li><li>Si usa sempre una libreria collaudata (OpenSSL), mai codice scritto a mano.</li></ul></Card>
+        </Grid>
+        <Box type="warn" title="Il nostro RSA giocattolo">È ottimo per capire, ma non va mai usato per proteggere dati reali: numeri piccoli, nessun padding.</Box>
+      </div>
+    ),
+    note: 'Punto formativo: capire la matematica non basta per scrivere crittografia sicura. Standard citati: PKCS #1 (OAEP e PSS). Il laboratorio con OpenSSL usa questi schemi. Non entrate nei dettagli di OAEP: basta il principio (casualità + struttura che si può verificare in decifratura).' },
+
+  { sezione: 'Futuro', titolo: 'Il computer quantistico e l\'algoritmo di Shor',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Grid cols={2} stretch>
+          <Card tone="info"><h3>L'algoritmo</h3><p className="small">Nel 1994 Peter Shor mostrò che un computer quantistico abbastanza grande potrebbe fattorizzare n in tempo polinomiale: RSA non reggerebbe.</p></Card>
+          <Card tone="accent"><h3>La situazione</h3><p className="small">I computer quantistici attuali sono lontanissimi dalle dimensioni richieste: le stime parlano di un numero enorme di qubit fisici corretti dagli errori. Nessun risultato pubblico rompe oggi RSA-2048.</p></Card>
+        </Grid>
+        <Box type="tip" title="Cosa si fa">Il NIST ha standardizzato nel 2024 i primi algoritmi di crittografia post-quantistica (FIPS 203, 204, 205) e promuove la transizione. Dopo l'avviso della NSA del 2 dicembre 2026 l'invito è migrare subito. Le prossime due slide spiegano come.</Box>
+      </div>
+    ),
+    note: 'Tono misurato: la minaccia è reale in prospettiva ma non attuale. Shor (1994) riguarda fattorizzazione e logaritmo discreto: colpisce RSA, Diffie-Hellman e curve ellittiche. I cifrari simmetrici come AES sono toccati in modo molto più lieve. Standard NIST dell\'agosto 2024: ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205). Evitate previsioni su date precise sui computer quantistici. Il tono dopo il 2 dicembre 2026 cambia: non si dice più «iniziate a pianificare», ma «migrate adesso», perché la migrazione richiede anni. Rimando alle due slide seguenti.' },
+
+  { sezione: 'Futuro', titolo: 'Crittografia post-quantistica: cambiare il problema difficile',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Grid cols={2} stretch>
+          <div className="stack">
+            <p>RSA si regge sulla <span className="hl">fattorizzazione</span>. Shor la risolverebbe in fretta con un computer quantistico.</p>
+            <p>Il post-quantistico usa un altro problema difficile: uno che, per quanto si sa, <span className="hl">nemmeno un computer quantistico</span> risolve in fretta.</p>
+            <p>Il più usato si chiama <span className="hl">reticolo</span>: una griglia di punti. Ti do un punto sporcato dal rumore: qual è il punto della griglia più vicino?</p>
+          </div>
+          <div className="stack">
+            <div className="sim" style={{ padding: '.4rem .6rem', width: '100%', maxWidth: '34rem', margin: '0 auto' }}><Reticolo /></div>
+            <p className="small muted" style={{ textAlign: 'center' }}>In 2 dimensioni è un gioco; con una griglia storta in centinaia di dimensioni diventa impraticabile.</p>
+          </div>
+        </Grid>
+        <Table head={['Standard NIST (agosto 2024)', 'A cosa serve', 'Su cosa si basa']} rows={[
+          ['ML-KEM (FIPS 203)', 'Scambiare una chiave segreta', 'Reticoli'],
+          ['ML-DSA (FIPS 204)', 'Firmare', 'Reticoli'],
+          ['SLH-DSA (FIPS 205)', 'Firmare', 'Funzioni di hash'],
+        ]} />
+      </div>
+    ),
+    note: 'Idea da far passare: non si cambia la chiave, si cambia il problema difficile. RSA è sicuro finché fattorizzare è lento; Shor lo renderebbe veloce su un computer quantistico. Gli algoritmi post-quantistici si appoggiano a problemi diversi, contro cui, per quanto si sa, nemmeno un computer quantistico ha un metodo rapido. Reticolo: una griglia regolare di punti. Se la griglia è «dritta» trovare il punto più vicino a un bersaglio sporcato dal rumore è facile; con una griglia storta in centinaia di dimensioni non si sa farlo in tempi ragionevoli. Nella figura il punto più vicino è calcolato davvero, non disegnato a occhio. Gli standard del NIST sono di agosto 2024: ML-KEM per lo scambio di chiavi, ML-DSA e SLH-DSA per le firme. ML-KEM e ML-DSA si basano sui reticoli; SLH-DSA si basa sulle funzioni di hash (idea diversa, per prudenza). Non entrate nei dettagli matematici: i reticoli non sono nel programma. Il 30 novembre 2026 gli articoli di Anthropic riguardavano reticoli strutturati (slide precedente): non è noto se l\'avviso della NSA li riguardi.' },
+
+  { sezione: 'Futuro', titolo: 'Post-quantistico in pratica (e perché adesso)',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Grid cols={3} stretch>
+          <Card tone="success"><h3>Già in uso</h3><p className="small"><b>Chrome</b>, dalla versione 131: HTTPS con scambio ibrido X25519 + ML-KEM-768. Lo supporta anche Cloudflare.</p><p className="small"><b>Signal</b>: PQXDH dal 2023.</p><p className="small"><b>iMessage</b>: PQ3 dal 2024.</p></Card>
+          <Card tone="warn"><h3>Il prezzo</h3><p className="small">Chiavi più grandi.</p><p className="small">Chiave pubblica ML-KEM-768: <b className="hl">1184 byte</b>. Modulo RSA-2048: <b className="hl">256 byte</b>.</p></Card>
+          <Card tone="info"><h3>L'ibrido: due lucchetti</h3><p className="small">Come la scatola con due lucchetti: uno classico e uno post-quantistico. Per aprirla bisogna romperli <b>entrambi</b>. Se uno si rompe, resta l'altro.</p></Card>
+        </Grid>
+        <Box type="danger" title="Perché adesso: raccogli oggi, decifra domani">
+          Chi registra dati cifrati oggi li potrà leggere quando la crittografia classica non basterà più. La migrazione richiede anni. Il 2 dicembre 2026 la NSA ha chiesto di accelerare. Il CEO di Cloudflare chiama il post-quantistico «forse, più correttamente, post-IA».
+        </Box>
+      </div>
+    ),
+    note: 'Il post-quantistico non è futuro: è già nel browser. Chrome dalla versione 131 (fine 2024) negozia di default in TLS lo scambio ibrido X25519 + ML-KEM-768; Cloudflare lo supporta. Signal usa PQXDH dal 2023, iMessage usa PQ3 dal 2024. Il prezzo: una chiave pubblica ML-KEM-768 è di 1184 byte, contro i 256 byte di un modulo RSA-2048: più byte da spedire a ogni connessione. Schema ibrido: si fanno insieme lo scambio classico (X25519) e quello post-quantistico (ML-KEM) e si combinano i due segreti. Analogia: la scatola con il doppio lucchetto del modulo 0, qui con due lucchetti di tipo diverso sulla stessa scatola; per leggere bisogna romperli entrambi. Così non si scommette tutto su un algoritmo giovane. Perché adesso: raccogli oggi, decifra domani (harvest now, decrypt later). Matthew Prince, CEO di Cloudflare, ha scritto di considerare a rischio tutto ciò che usa RSA o le curve ellittiche e di chiamare il post-quantistico «forse, più correttamente, post-IA»; Cloudflare ha anticipato al 2027 la sua migrazione completa. Come soluzione temporanea la NSA suggerisce chiavi più grandi, per esempio RSA a 3072 bit, ma la strada è il post-quantistico. Domanda alla classe: se una scoperta non è pubblica, perché conviene comunque migrare? Risposta: costa poco anticipare, e costa moltissimo scoprire in ritardo che i dati registrati erano leggibili.' },
+
+  { sezione: 'Confronto', titolo: 'RSA e DES a confronto',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Table head={['', 'DES / AES (simmetrico)', 'RSA (asimmetrico)']} rows={[
+          ['Chiavi', 'Una sola, segreta, condivisa', 'Due: pubblica e privata'],
+          ['Problema principale', 'Scambiare la chiave', 'Lentezza e dimensione dei numeri'],
+          ['Velocità', 'Molto alta', 'Molto più bassa (ordini di grandezza)'],
+          ['Messaggi', 'Lunghi quanto serve', 'Brevi: minori di n'],
+          ['Usi tipici', 'Cifrare i dati', 'Scambiare chiavi, firmare'],
+          ['Sicurezza', 'Forza bruta sulla chiave', 'Fattorizzazione di n'],
+        ]} />
+        <Box type="tip" title="Idea">I due sistemi si completano: RSA risolve lo scambio della chiave, il cifrario simmetrico fa il lavoro pesante.</Box>
+      </div>
+    ),
+    note: 'Confronto con il modulo 6. La lentezza dipende da due fattori: operazioni su numeri da centinaia di cifre e il fatto che un blocco RSA cifra al massimo qualche centinaio di byte. I rapporti precisi dipendono da implementazione e hardware: dite «ordini di grandezza» senza dare numeri esatti. Questo prepara la crittografia ibrida.' },
+
+  { sezione: 'Verso la pratica', titolo: 'Ponte: la crittografia ibrida',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Flow steps={[
+          { icon: '🎲', label: 'Chiave di sessione', sub: 'casuale, simmetrica', color: 'var(--accent)' },
+          { icon: '🔐', label: 'RSA cifra la chiave', sub: 'con la pubblica del destinatario', color: 'var(--info)' },
+          { icon: '📦', label: 'Cifrario simmetrico', sub: 'cifra i dati con la sessione', color: 'var(--success)' },
+          { icon: '📨', label: 'Invio', sub: 'chiave cifrata + dati cifrati', color: 'var(--accent)' },
+        ]} />
+        <p className="lead">Così funzionano TLS (https) e SSH: asimmetrico per il segreto iniziale, simmetrico per il traffico.</p>
+        <div className="row"><ActivityBadge href="../modulo-8-ibrida/slide.html" stesso label="Modulo 8: crittografia ibrida" icon="➡️" /></div>
+      </div>
+    ),
+    note: 'Introduce il modulo 8, sulla crittografia ibrida. La chiave di sessione è breve (pochi byte): ci sta in un blocco RSA e il resto dei dati passa con un cifrario veloce. Nei protocolli moderni si preferisce uno scambio con curve ellittiche (ECDHE), ma l\'idea ibrida non cambia.' },
+
+  { sezione: 'Riepilogo', titolo: 'Riepilogo e prossimi passi',
+    contenuto: () => (
+      <div className="stack-lg">
+        <ul>
+          <li><span className="hl">Chiavi</span>: n = p × q, φ = (p − 1) × (q − 1), e senza divisori in comune con φ, d tale che e × d = 1 + un multiplo di φ. Nell'esempio: (3, 33) pubblica, (7, 33) privata.</li>
+          <li><span className="hl">Cifrare</span>: eleva alla e e tieni il resto per n. <span className="hl">Decifrare</span>: eleva alla d e tieni il resto per n. Firmare: lo stesso, con i ruoli invertiti.</li>
+          <li>La sicurezza sta nella <span className="hl">difficoltà di fattorizzare n</span>: servono almeno 2048 bit e il padding.</li>
+        </ul>
+        <Grid cols={3} stretch>
+          <Card tone="accent"><h3>Approfondire</h3><p className="small">Gli attrezzi matematici, RSA con numeri più grandi, il codice PHP e il laboratorio.</p><ActivityBadge href="slide-approfondimento.html" stesso label="La matematica di RSA" icon="🔬" /><ActivityBadge href="../lab-php/06-rsa-giocattolo/scheda.html" label="Scheda del lab" icon="🧪" /></Card>
+          <Card tone="info"><h3>Attività</h3><p className="small">RSA di classe: scambio di chiavi e messaggi.</p><ActivityBadge href="../schede/rsa-di-classe.html" label="Scheda stampabile" icon="🖨️" /></Card>
+          <Card tone="success"><h3>Avanti</h3><p className="small">Come si usa RSA insieme a un cifrario simmetrico.</p><ActivityBadge href="../modulo-8-ibrida/slide.html" stesso label="Modulo 8" icon="➡️" /></Card>
+        </Grid>
+      </div>
+    ),
+    note: 'Chiusura: tre messaggi, tutti dentro l\'esempio con 3 e 11. Chi vuole vedere modulo, Euclide esteso, φ, Eulero, la potenza modulare e il codice PHP trova l\'approfondimento matematico. Rimandate alle attività: il gioco di classe è il modo migliore per interiorizzare chi conosce che cosa. Il quiz finale raccoglie le domande del modulo 7.' },
+];
+
+Deck.mount(slides, { modulo: 7, nome: 'RSA', indice: '../index.html' });
+</script>
+</body>
+</html>

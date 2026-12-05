@@ -44,9 +44,8 @@ modulo-3-vigenere/
 modulo-4-trasposizione/
 modulo-5-cifrari-moderni/        bit, XOR, confusione/diffusione, cifrari a blocchi
 modulo-6-des/                    Feistel, S-DES a mano, DES reale, ECB, 3DES, AES
-modulo-7-matematica-rsa/         mod, MCD, Euclide esteso, inverso, potenza modulare, primi
-modulo-8-rsa/                    chiavi, cifratura, firma, sicurezza/fattorizzazione
-modulo-9-ibrida/                 crittografia ibrida, TLS/SSH, ponte verso lab OpenSSL
+modulo-7-rsa/                    chiavi, cifratura, firma, sicurezza; slide-approfondimento: matematica di RSA (mod, MCD, Euclide esteso, inverso, φ, potenza modulare)
+modulo-8-ibrida/                 crittografia ibrida, TLS/SSH, ponte verso lab OpenSSL
 lab-php/NN-nome/                 scheda.html (3 livelli), esercizio.php (scheletro), test.php
 lab-openssl/scheda.html
 dispensa/dispensa.html           testo completo stampabile (CSS print), esempi svolti

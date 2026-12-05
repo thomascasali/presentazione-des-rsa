@@ -1,4 +1,4 @@
-/* rsa-ui.js — funzioni di supporto del modulo 8 (JS puro, funziona da file://).
+/* rsa-ui.js — funzioni di supporto del modulo 7 (JS puro, funziona da file://).
    Richiede assets/crypto.js. Espone window.RsaUI. Tutta l'aritmetica passa da window.Cripto.rsa. */
 (function () {
   'use strict';
