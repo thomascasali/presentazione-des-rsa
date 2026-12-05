@@ -39,22 +39,24 @@
 <div id="root"></div>
 <script type="text/babel">
 const { useState, useMemo, useEffect } = React;
-const { Box, Glow, Chip, Grid, Card, Btn, Field, Table, Flow, CompareTwo, ActivityBadge, Steps, Code } = UI;
-const { num, modB, fmt, CampoNum, TabInverso, TabPotenza } = MatUI;
+const { Box, Glow, Chip, Grid, Card, Btn, Field, Table, Flow, CompareTwo, ActivityBadge, Steps } = UI;
+const { num, fmt, CampoNum } = MatUI;
 const R = window.RsaUI;
 const C = window.Cripto;
 
-/* ---------- dati dell'esempio, tutti da crypto.js ---------- */
-const K = C.rsa.genera(61, 53, 17);                                   // n=3233, phi=3120, e=17, d=2753
-const M0 = 65n;
-const C0 = C.rsa.cifra(M0, K.pub);                                    // 2790
-const S0 = C.rsa.firma(M0, K.priv);                                   // 588
-const ED = K.e * K.d;                                                 // 46801
-const KED = (ED - 1n) / K.phi;                                        // 15
+/* ---------- l'esempio piccolo, tutto calcolato da crypto.js ---------- */
+const K = C.rsa.genera(3, 11, 3);                                     // n=33, phi=20, e=3, d=7
+// potenza esatta tra BigInt (Babel trasforma ** in Math.pow, che non accetta BigInt)
+const POT = (a, b) => { let r = 1n; for (let i = 0n; i < b; i++) r *= a; return r; };
 const PAROLA = 'CIAO';
-const COD = R.codificaTesto(PAROLA, K.n);                             // blocchi di 2 lettere
-const COD_CIF = COD.blocchi.map(b => C.rsa.cifra(b, K.pub));
-const COD_DEC = COD_CIF.map(c => C.rsa.decifra(c, K.priv));
+const LETTERE = PAROLA.split('').map(l => {
+  const m = BigInt(l.charCodeAt(0) - 64), c = C.rsa.cifra(m, K.pub);
+  return { l, m, me: POT(m, K.e), c, cd: POT(c, K.d), back: C.rsa.decifra(c, K.priv) };
+});
+const G = x => { const t = String(x); return t.length > 4 ? t.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') : t; };   // 24389 → 24 389
+const DIV = (a, n) => G(a) + ' = ' + G(a / n) + ' × ' + G(n) + ' + ' + G(a % n);   // a = q × n + r
+const TABELLINA = Array.from({ length: Number(K.d) }, (_, i) => K.e * BigInt(i + 1));     // 3, 6, ..., 21
+const FIRMA_M = 2n, FIRMA_S = C.rsa.firma(FIRMA_M, K.priv);                               // B = 2 → 29
 const CIFRE_2048 = (BigInt(1) << 2048n).toString().length;            // cifre decimali di 2^2048
 const CIFRE_RADICE = (BigInt(1) << 1023n).toString().length;          // ~ sqrt(2^2048) / 2
 
@@ -78,11 +80,46 @@ function PersoneChiavi() {
   );
 }
 
+/* Il resto della divisione: a = q × n + r */
+function Resto() {
+  const [a, setA] = useState('2187'), [n, setN] = useState('33');
+  const A = num(a), N = num(n);
+  const ok = A !== null && N !== null && A >= 0n && N > 0n;
+  return (
+    <div className="sim">
+      <div className="sim-title">Calcola il resto</div>
+      <div className="tre">
+        <CampoNum label="Numero" value={a} onChange={setA} max={15} />
+        <CampoNum label="Diviso per" value={n} onChange={setN} max={6} />
+        <div className="stack" aria-live="polite">
+          {ok ? <><p className="eq">{DIV(A, N)}</p><p className="eq">{G(A)} mod {G(N)} = <b className="hl">{G(A % N)}</b></p></> : <p className="small t-warn">Scrivi due numeri interi positivi.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* Le potenze di m, sempre con il resto per 33: alla 21ª si torna a m */
+function Giro() {
+  const [m, setM] = useState(2);
+  const M = BigInt(m), giro = Array.from({ length: 21 }, (_, i) => C.potenzaModulare(M, BigInt(i + 1), K.n));
+  return (
+    <div className="sim">
+      <div className="sim-title">Le potenze di {m}, tenendo solo il resto per {String(K.n)}</div>
+      <Field label={'Numero di partenza: ' + m + (m <= 26 ? ' (lettera ' + String.fromCharCode(64 + m) + ')' : '')}><input type="range" min="1" max="32" value={m} onChange={e => setM(+e.target.value)} aria-label="Numero di partenza" /></Field>
+      <div className="lista-x" aria-label={'Potenze di ' + m + ' dalla 1 alla 21, resto per 33'}>
+        {giro.map((v, i) => <span key={i} className={i === 0 || i === 20 ? 'si' : ''}>{m}<sup>{i + 1}</sup>→{String(v)}</span>)}
+      </div>
+      <p className="eq">Alla potenza 21 si torna a <b className="t-success">{String(giro[20])}</b>, il numero di partenza.</p>
+    </div>
+  );
+}
+
 function RsaLab() {
-  const [p, setP] = useState('61'), [q, setQ] = useState('53'), [e, setE] = useState('17');
+  const [p, setP] = useState('3'), [q, setQ] = useState('11'), [e, setE] = useState('3');
   const [tab, setTab] = useState('cifra');
-  const [modo, setModo] = useState('numero');
-  const [msg, setMsg] = useState('65');
+  const [modo, setModo] = useState('testo');
+  const [msg, setMsg] = useState('9');
   const [testo, setTesto] = useState('CIAO');
   const P = num(p), Q = num(q), E = num(e);
   let K1 = null, err = null;
@@ -121,10 +158,10 @@ function RsaLab() {
       <div className="tre">
         <CampoNum label="p (primo)" value={p} onChange={setP} max={7} />
         <CampoNum label="q (primo)" value={q} onChange={setQ} max={7} />
-        <CampoNum label="e (coprimo con φ)" value={e} onChange={setE} max={7} />
+        <CampoNum label="e (senza divisori comuni con φ)" value={e} onChange={setE} max={7} />
       </div>
       {err ? <div className="feedback ko" role="status">{err}</div> : (
-        <p className="eq small">n = <b className="hl">{fmt(K1.n)}</b> · φ(n) = <b className="hl">{fmt(K1.phi)}</b> · d = <b className="hl">{fmt(K1.d)}</b> → pubblica ({fmt(K1.e)}, {fmt(K1.n)}) · privata ({fmt(K1.d)}, {fmt(K1.n)})</p>
+        <p className="eq small">n = <b className="hl">{fmt(K1.n)}</b> · φ = <b className="hl">{fmt(K1.phi)}</b> · d = <b className="hl">{fmt(K1.d)}</b> → pubblica ({fmt(K1.e)}, {fmt(K1.n)}) · privata ({fmt(K1.d)}, {fmt(K1.n)})</p>
       )}
       {K1 ? (<>
         <div className="row">
@@ -172,9 +209,9 @@ function Hash() {
 }
 
 function CalcAttacco() {
-  const [n, setN] = useState('3233');
-  const [e, setE] = useState('17');
-  const [c, setC] = useState('2790');
+  const [n, setN] = useState('33');
+  const [e, setE] = useState('3');
+  const [c, setC] = useState('27');
   const [ris, setRis] = useState(null);
   const N = num(n), E = num(e), Cc = num(c);
   const ok = N !== null && E !== null && Cc !== null && N > 3n && N < 100000000000000n;
@@ -184,7 +221,7 @@ function CalcAttacco() {
     const ms = performance.now() - t0;
     if (f.fattori.length !== 2) { setRis({ errore: 'n non è il prodotto di due primi (fattori trovati: ' + f.fattori.map(String).join(' · ') + ').', ...f, ms }); return; }
     const phi = (f.fattori[0] - 1n) * (f.fattori[1] - 1n), d = C.inversoModulare(E, phi);
-    if (d === null) { setRis({ errore: 'e non è coprimo con φ(n): non è una chiave RSA valida.', ...f, ms }); return; }
+    if (d === null) { setRis({ errore: 'e ha divisori in comune con φ: non esiste d, non è una chiave RSA valida.', ...f, ms }); return; }
     setRis({ ...f, ms, phi, d, m: C.potenzaModulare(Cc, d, N) });
   };
   const pre = (a, b, cc) => () => { setN(String(a)); setE(String(b)); setC(String(cc)); setRis(null); };
@@ -197,7 +234,7 @@ function CalcAttacco() {
         <CampoNum label="c (intercettato)" value={c} onChange={v => { setC(v); setRis(null); }} max={14} />
       </div>
       <div className="row">
-        <Btn small onClick={pre(3233, 17, 2790)}>3233</Btn>
+        <Btn small onClick={pre(33, 3, 27)}>33</Btn><Btn small onClick={pre(3233, 17, 2790)}>3233</Btn>
         <Btn small onClick={() => { const p = R.prossimoPrimo(10007), q = R.prossimoPrimo(10501), k = C.rsa.genera(p, q, 65537); setN(String(k.n)); setE('65537'); setC(String(C.rsa.cifra(123456, k.pub))); setRis(null); }}>n di 9 cifre</Btn>
         <Btn small onClick={() => { const p = R.prossimoPrimo(1000003), q = R.prossimoPrimo(1000100), k = C.rsa.genera(p, q, 65537); setN(String(k.n)); setE('65537'); setC(String(C.rsa.cifra(123456, k.pub))); setRis(null); }}>n di 13 cifre</Btn>
         <Btn variant="primary" onClick={attacca} disabled={!ok}>Fattorizza n</Btn>
@@ -207,7 +244,7 @@ function CalcAttacco() {
       {ris && !ris.errore ? (
         <div className="stack">
           <p className="eq">n = <b className="hl">{fmt(ris.fattori[0])} · {fmt(ris.fattori[1])}</b> <span className="muted">({fmt(ris.tentativi)} divisioni, {ris.ms.toFixed(1)} ms)</span></p>
-          <p className="eq">φ(n) = {fmt(ris.fattori[0] - 1n)} · {fmt(ris.fattori[1] - 1n)} = {fmt(ris.phi)} → d = inverso di {fmt(E)} = <b className="hl">{fmt(ris.d)}</b></p>
+          <p className="eq">φ = {fmt(ris.fattori[0] - 1n)} × {fmt(ris.fattori[1] - 1n)} = {fmt(ris.phi)} → d = <b className="hl">{fmt(ris.d)}</b> <span className="muted">({fmt(E)} × {fmt(ris.d)} = 1 + multiplo di {fmt(ris.phi)})</span></p>
           <p className="eq">m = c^d mod n = <b className="t-success">{fmt(ris.m)}</b> <span className="muted">(messaggio decifrato senza la chiave privata)</span></p>
         </div>
       ) : null}
@@ -223,7 +260,7 @@ function DaLibro() {
   const inv = Object.fromEntries(dizionario.map(x => [String(x.c), x.l]));
   return (
     <div className="sim">
-      <div className="sim-title">RSA «da libro» lettera per lettera (n = 3233, e = 17)</div>
+      <div className="sim-title">RSA «da libro» lettera per lettera (n = {String(K.n)}, e = {String(K.e)})</div>
       <Field label="Messaggio" htmlFor="dl-in"><input id="dl-in" className="input mono" value={t} onChange={e => setT(e.target.value.slice(0, 12))} /></Field>
       <p className="eq">Cifrato: <b className="hl">{cif.map(fmt).join(' ')}</b></p>
       <p className="eq">L'attaccante cifra tutte le 26 lettere con la chiave <i>pubblica</i> e confronta: <b className="t-danger">{cif.map(c => inv[String(c)] || '?').join('')}</b></p>
@@ -233,57 +270,6 @@ function DaLibro() {
     </div>
   );
 }
-
-/* ---------- codice PHP ---------- */
-const mk = (righe) => ({ code: righe.map(r => r[0]).join('\n'), explain: righe.map(r => r[1] || '') });
-
-const PHP_CHIAVI = mk([
-  ['<?php', 'Apertura PHP. Il programma usa solo interi: valido per numeri piccoli.'],
-  ['function mcd(int $a, int $b): int {', 'Algoritmo di Euclide: serve a verificare che e sia coprimo con φ(n).'],
-  ['    while ($b !== 0) { [$a, $b] = [$b, $a % $b]; }', 'Si scala: il divisore diventa dividendo, il resto diventa divisore. Si ferma a resto 0.'],
-  ['    return $a;', 'L\'ultimo valore non nullo è il MCD.'],
-  ['}', ''],
-  ['', ''],
-  ['function inverso(int $e, int $phi): int {', 'Inverso di e modulo φ, con Euclide esteso.'],
-  ['    [$r0, $r1] = [$phi, $e];', 'r tiene i resti: si parte da φ e da e.'],
-  ['    [$t0, $t1] = [0, 1];', 't tiene il coefficiente di e: r = φ·s + e·t (di s non ci serve nulla).'],
-  ['    while ($r1 !== 0) {', 'Finché il resto non è zero.'],
-  ['        $q = intdiv($r0, $r1);', 'Quoziente intero della divisione.'],
-  ['        [$r0, $r1] = [$r1, $r0 - $q * $r1];', 'Nuovo resto: r0 − q·r1.'],
-  ['        [$t0, $t1] = [$t1, $t0 - $q * $t1];', 'Lo stesso passo sui coefficienti t.'],
-  ['    }', 'Alla fine r0 vale il MCD (1 se e e φ sono coprimi).'],
-  ['    return (($t0 % $phi) + $phi) % $phi;', 't può essere negativo: la doppia % lo riporta tra 0 e φ−1. Questo è d.'],
-  ['}', ''],
-  ['', ''],
-  ['function generaChiavi(int $p, int $q, int $e): array {', 'Dati due primi e un esponente pubblico, costruisce le chiavi.'],
-  ['    $n = $p * $q;', 'Modulo: 61 · 53 = 3233.'],
-  ['    $phi = ($p - 1) * ($q - 1);', 'φ(n) = 60 · 52 = 3120.'],
-  ['    if (mcd($e, $phi) !== 1) { throw new InvalidArgumentException(\'e non è coprimo con phi\'); }', 'Se e non è coprimo con φ non esiste l\'inverso: errore.'],
-  ['    $d = inverso($e, $phi);', 'Esponente privato: 2753.'],
-  ['    return [\'pub\' => [$e, $n], \'priv\' => [$d, $n]];', 'Le due chiavi: la pubblica si diffonde, la privata resta al proprietario.'],
-  ['}', ''],
-]);
-
-const PHP_CIFRA = mk([
-  ['<?php', 'Si riusa potenzaModulare() del modulo 7 (square-and-multiply).'],
-  ['function cifra(int $m, array $pub): int {', 'Chi cifra conosce solo la chiave pubblica [e, n].'],
-  ['    return potenzaModulare($m, $pub[0], $pub[1]);', 'c = m^e mod n. Con m = 65 si ottiene 2790.'],
-  ['}', ''],
-  ['', ''],
-  ['function decifra(int $c, array $priv): int {', 'Chi decifra usa la chiave privata [d, n].'],
-  ['    return potenzaModulare($c, $priv[0], $priv[1]);', 'm = c^d mod n. Con c = 2790 si torna a 65. La firma è la stessa operazione sul messaggio.'],
-  ['}', ''],
-  ['', ''],
-  ['function attacco(int $n, int $e): int {', 'L\'attaccante conosce n ed e (pubblici) e vuole d.'],
-  ['    for ($p = 2; $p * $p <= $n; $p++) {', 'Prova i divisori fino a √n: è la fattorizzazione ingenua.'],
-  ['        if ($n % $p === 0) {', 'Trovato un fattore.'],
-  ['            $q = intdiv($n, $p);', 'L\'altro fattore.'],
-  ['            return inverso($e, ($p - 1) * ($q - 1));', 'Con p e q calcola φ(n) e poi d, come farebbe il proprietario.'],
-  ['        }', ''],
-  ['    }', ''],
-  ['    throw new InvalidArgumentException(\'n è primo: non è una chiave RSA\');', 'Nessun divisore: n è primo.'],
-  ['}', ''],
-]);
 
 /* costi relativi del crivello (NFS), RSA-896 = 1, barre in scala logaritmica */
 const COSTI = (() => {
@@ -328,8 +314,8 @@ function Reticolo() {
 
 const slides = [
   { copertina: true, sezione: 'Apertura', titolo: 'RSA',
-    sottotitolo: 'Il cifrario a chiave pubblica: chiavi, cifratura, firma digitale e perché non si rompe.',
-    note: ['Modulo centrale sulla crittografia asimmetrica. Si presume di aver visto il modulo 7 (modulo, MCD, Euclide esteso, potenza modulare); dove serve si rimanda alle sue slide.', 'Esempio guida: p = 61, q = 53, e = 17, messaggio 65. Ogni numero mostrato è calcolato dal motore del progetto.'] },
+    sottotitolo: 'Il cifrario a chiave pubblica, spiegato con un esempio che si fa a mano.',
+    note: ['Modulo centrale sulla crittografia asimmetrica. Tutto il modulo segue un solo esempio piccolo: Bob sceglie i primi 3 e 11, la chiave pubblica è (3, 33), la privata (7, 33), e Alice gli manda la parola CIAO. Servono solo due operazioni: elevare a potenza e prendere il resto di una divisione.', 'Ogni numero mostrato è calcolato dal motore del progetto. Chi vuole la matematica completa (φ, Euclide esteso, Eulero, codice PHP) trova le slide di approfondimento.'] },
 
   { sezione: 'Il problema', titolo: 'Il problema della chiave condivisa',
     contenuto: () => (
@@ -373,106 +359,85 @@ const slides = [
     ),
     note: 'Analogia del lucchetto: Bob spedisce in giro molti lucchetti aperti. Chi vuole scrivergli ne chiude uno su una scatola. Nessuno dovrà mai comunicare un segreto in anticipo. Ricordate agli studenti che il «lucchetto» è un calcolo matematico: nel resto del modulo si vede quale.' },
 
-  { sezione: 'Chiavi', titolo: 'Generare le chiavi in 5 passi',
+  { sezione: 'Lo strumento', titolo: 'L\'unico calcolo nuovo: il resto',
+    contenuto: () => (
+      <div className="stack-lg">
+        <Grid cols={2} stretch>
+          <Card tone="info"><h3>Lo fai già con l'orologio</h3><p>Sono le 10: tra 5 ore che ore sono? Non le 15, ma le <b className="hl">3</b>. Hai tenuto il resto della divisione per 12.</p><p className="eq">15 = 1 × 12 + <b className="hl">3</b> → 15 mod 12 = 3</p></Card>
+          <Card tone="accent"><h3>In RSA si fa lo stesso</h3><p>Al posto di 12 c'è un numero <b>n</b>. Si scrive <span className="mono hl">mod n</span> e si legge «resto della divisione per n».</p><p className="eq">2187 = 66 × 33 + <b className="hl">9</b> → 2187 mod 33 = 9</p></Card>
+        </Grid>
+        <Resto />
+        <Box type="tip" title="Tutto qui">RSA usa solo due operazioni: <b>elevare a potenza</b> e <b>prendere il resto</b>. Il resto è sempre più piccolo di n: i numeri non scappano mai.</Box>
+      </div>
+    ),
+    note: 'L\'unica idea nuova del modulo. Partite dall\'orologio: dopo le 12 si ricomincia da capo, quindi si tiene il resto della divisione per 12. «mod» è solo il nome di questa operazione. Fate provare il calcolatore: 2187 diviso 33 fa 66 con resto 9. Con la calcolatrice del telefono: 2187 ÷ 33 = 66,27…; si prende la parte intera 66, poi 2187 − 66 × 33 = 9. Il 2187 e il 33 non sono a caso: si ritrovano nella decifratura.' },
+
+  { sezione: 'Chiavi', titolo: 'Bob prepara le sue chiavi',
     contenuto: () => (
       <div className="stack">
         <Steps steps={[
-          { title: '1. Scegli due primi', content: <p className="eq">p = <b className="hl">61</b>, q = <b className="hl">53</b> <Chip color="success">primi: {String(C.isPrimo(61))}/{String(C.isPrimo(53))}</Chip><br /><span className="small muted">Devono essere segreti e diversi. Nella realtà sono numeri da 1024 bit ciascuno.</span></p> },
-          { title: '2. Calcola n = p · q', content: <p className="eq">n = 61 · 53 = <b className="hl">{String(K.n)}</b> <span className="small muted">(è il «modulo», pubblico)</span></p> },
-          { title: '3. Calcola φ(n)', content: <p className="eq">φ(n) = (p − 1)(q − 1) = 60 · 52 = <b className="hl">{String(K.phi)}</b> <span className="small muted">(segreto: serve p e q per calcolarlo)</span></p> },
-          { title: '4. Scegli e coprimo con φ(n)', content: <p className="eq">e = <b className="hl">17</b>: MCD(17, {String(K.phi)}) = <b className="t-success">{String(C.mcd(17n, K.phi))}</b> <span className="small muted">(1 &lt; e &lt; φ; nella pratica spesso 65537)</span></p> },
-          { title: '5. Calcola d, inverso di e', content: <p className="eq">d = inverso di 17 modulo {String(K.phi)} = <b className="hl">{String(K.d)}</b><br />Verifica: 17 · {String(K.d)} = {String(ED)} = {String(KED)} · {String(K.phi)} + {String(ED % K.phi)}</p> },
+          { title: '1. Due numeri primi', content: <p className="eq">p = <b className="hl">3</b>, q = <b className="hl">11</b> <span className="small muted">(li tiene segreti; nella realtà hanno più di 300 cifre)</span></p> },
+          { title: '2. Li moltiplica', content: <p className="eq">n = 3 × 11 = <b className="hl">{String(K.n)}</b> <span className="small muted">(pubblico)</span></p> },
+          { title: '3. Il numero segreto φ', content: <p className="eq">φ = (3 − 1) × (11 − 1) = 2 × 10 = <b className="hl">{String(K.phi)}</b> <span className="small muted">(si legge «fi»; per calcolarlo servono p e q)</span></p> },
+          { title: '4. Sceglie e', content: <p className="eq">e = <b className="hl">{String(K.e)}</b> <span className="small muted">(un numero senza divisori in comune con 20: 3 va bene, 2 e 5 no)</span></p> },
+          { title: '5. Trova d con la tabellina', content: <div className="stack"><p className="small">Serve un d tale che <span className="mono">3 × d</span> sia <b>1 in più</b> di un multiplo di 20.</p><div className="lista-x">{TABELLINA.map((v, i) => <span key={i} className={v % K.phi === 1n ? 'si' : ''}>3×{i + 1}={String(v)}</span>)}</div><p className="eq">21 = 20 + 1 → d = <b className="hl">{String(K.d)}</b></p></div> },
         ]} />
         <div className="due">
-          <div className="chiave pub"><b>Chiave pubblica</b><br /><span className="mono">(e, n) = ({String(K.e)}, {String(K.n)})</span></div>
-          <div className="chiave priv"><b>Chiave privata</b><br /><span className="mono">(d, n) = ({String(K.d)}, {String(K.n)})</span></div>
+          <div className="chiave pub"><b>Chiave pubblica</b> (la vedono tutti)<br /><span className="mono">e = {String(K.e)}, n = {String(K.n)}</span></div>
+          <div className="chiave priv"><b>Chiave privata</b> (solo Bob)<br /><span className="mono">d = {String(K.d)}, n = {String(K.n)}</span></div>
         </div>
       </div>
     ),
-    note: 'Cinque passi da ripetere con le frecce. Dopo il passo 5 si buttano p, q e φ(n): la privata contiene solo d e n. Sottolineate che n ed e sono pubblici: la sicurezza sta nell\'impossibilità di ricavare φ(n) senza conoscere p e q. I primi reali sono lunghi circa 1024 bit ciascuno.' },
+    note: 'Cinque passi da scoprire con le frecce, tutti a mente. Il punto chiave: n = 33 è pubblico, ma il 20 no, perché per calcolarlo bisogna sapere che 33 = 3 × 11. Il passo 4: e non deve avere divisori in comune con 20, altrimenti il passo 5 non trova nessun d (provate con e = 2: 2 × d è sempre pari, non può essere 21, 41, 61…). Il passo 5 si fa con la tabellina: si cerca il primo multiplo di 3 che supera di uno un multiplo di 20. Nella realtà d si trova con un algoritmo (Euclide esteso, nelle slide di approfondimento), ma l\'idea è questa. Alla fine Bob butta via 3, 11 e 20: gli bastano d e n.' },
 
-  { sezione: 'Chiavi', titolo: 'Come si trova d: Euclide esteso',
+  { sezione: 'Cifrare', titolo: 'Alice cifra «CIAO»',
     contenuto: () => (
       <div className="stack">
-        <p>d è l'inverso di e modulo φ(n): serve <span className="mono hl">e · d ≡ 1 (mod 3120)</span>.</p>
-        <TabInverso a={17} m={3120} />
+        <Glow><p className="center">Regola: <b>eleva alla e = {String(K.e)}</b>, poi <b>tieni il resto della divisione per {String(K.n)}</b> → <span className="mono hl">c = m<sup>{String(K.e)}</sup> mod {String(K.n)}</span></p></Glow>
+        <Table mono center head={['Lettera', 'Numero m', <>m<sup>3</sup></>, 'Divisione per 33', 'Cifrato c']} rows={LETTERE.map(x => [x.l, String(x.m), G(x.me), DIV(x.me, K.n), <b className="hl">{String(x.c)}</b>])} />
+        <p className="lead center">Alice spedisce: <span className="mono hl">{LETTERE.map(x => String(x.c)).join('  ')}</span></p>
+        <p className="small muted">Le lettere diventano numeri: A = 1, B = 2 … Z = 26 (tutti minori di 33). Alice usa solo la chiave pubblica: chiunque potrebbe fare lo stesso calcolo.</p>
       </div>
     ),
-    note: 'Richiamo del modulo 7 con i numeri dell\'esempio. La tabella è generata dal motore. Il coefficiente t è negativo (−367) e si riporta in 0..3119 sommando 3120: 2753. La verifica in fondo è l\'unica cosa che conta: e·d lascia resto 1 nella divisione per φ(n).' },
+    note: 'Calcolo da fare con la classe, anche alla lavagna. C = 3: 3³ = 27, più piccolo di 33, resta 27. I = 9: 9³ = 729 = 22 × 33 + 3, quindi 3. A = 1: 1 elevato a qualunque numero fa 1, e il cifrato è ancora 1. Fatelo notare: con numeri così piccoli alcune lettere non cambiano (A, J, K, L, U, V, W); è uno dei difetti dell\'RSA giocattolo, ripreso nella slide sull\'RSA «da libro». O = 15: 15³ = 3375 = 102 × 33 + 9. Nessun segreto è stato usato: Alice conosce solo e = 3 e n = 33.' },
 
-  { sezione: 'Cifrare', titolo: 'Cifrare un numero: m = 65',
+  { sezione: 'Decifrare', titolo: 'Bob decifra: torna «CIAO»',
     contenuto: () => (
       <div className="stack">
-        <Glow><p className="center">Cifratura: <span className="mono hl">c = m^e mod n = 65^17 mod 3233 = {String(C0)}</span></p></Glow>
-        <TabPotenza base={65} esp={17} mod={3233} />
-        <p className="small muted">Il messaggio deve essere un numero minore di n. Si usa solo la chiave pubblica (17, 3233).</p>
+        <Glow><p className="center">Stessa regola, con il numero segreto: <b>eleva alla d = {String(K.d)}</b>, poi <b>resto per {String(K.n)}</b> → <span className="mono hl">m = c<sup>{String(K.d)}</sup> mod {String(K.n)}</span></p></Glow>
+        <Table mono center head={['Cifrato c', <>c<sup>7</sup></>, 'Divisione per 33', 'Numero', 'Lettera']} rows={LETTERE.map(x => [String(x.c), G(x.cd), DIV(x.cd, K.n), <b className="t-success">{String(x.back)}</b>, <b className="t-success">{x.l}</b>])} />
+        <Box type="info" title="Solo Bob conosce il 7">Chi intercetta 27 3 1 9 conosce la chiave pubblica (3 e 33), ma senza il 7 non sa tornare indietro.</Box>
       </div>
     ),
-    note: 'La potenza è calcolata con square-and-multiply (modulo 7): cinque passi, mai numeri oltre 3233. Fate notare che nessun segreto viene usato: chiunque può cifrare 65 e ottenere 2790. Il vincolo m &lt; n è importante; per messaggi più lunghi vedi la slide sulle parole.' },
+    note: 'Si torna alle lettere di partenza. I numeri si verificano con la calcolatrice del telefono: 3⁷ = 2187 e 2187 = 66 × 33 + 9, cioè I (lo stesso 2187 della slide sul resto). 27⁷ ha 11 cifre: girate il telefono in orizzontale (calcolatrice scientifica), altrimenti il display passa alla notazione esponenziale e il resto si perde. Con numeri veri le potenze sarebbero gigantesche: il computer prende il resto a ogni passo e i numeri restano piccoli (potenza modulare, nelle slide di approfondimento). Domanda naturale: perché elevando alla 7 si torna indietro? Slide seguente.' },
 
-  { sezione: 'Decifrare', titolo: 'Decifrare: da 2790 torna 65',
+  { sezione: 'Perché funziona', titolo: 'Perché si torna indietro',
     contenuto: () => (
       <div className="stack">
-        <Glow><p className="center">Decifratura: <span className="mono hl">m = c^d mod n = 2790^2753 mod 3233 = {String(C.rsa.decifra(C0, K.priv))}</span></p></Glow>
-        <TabPotenza base={2790} esp={2753} mod={3233} />
-        <p className="small muted">L'esponente 2753 ha 12 bit: bastano 12 quadrati e poche moltiplicazioni.</p>
+        <p className="lead">Cifrare eleva alla 3, decifrare alla 7: in tutto si eleva alla <span className="hl">3 × 7 = 21</span>.</p>
+        <Giro />
+        <Box type="tip" title="Il trucco">Con il resto per 33, dopo <b>20</b> passi si torna sempre al numero di partenza (molti numeri ci tornano già dopo 10: va bene lo stesso, perché 20 ne è un multiplo). Per questo alla potenza <b>21 = 20 + 1</b> si ritrova il numero iniziale. Ed ecco perché Bob ha scelto d in modo che 3 × d = 1 in più di un multiplo di 20.</Box>
       </div>
     ),
-    note: 'Stessa funzione di prima, con esponente d. Il risultato è 65: il messaggio originale. Chiedete: perché funziona? Spiegazione alla slide «Perché funziona». Chi non conosce d non può fare questo calcolo e deve prima trovare d.' },
-
-  { sezione: 'Messaggi', titolo: 'Dalle parole ai numeri',
-    contenuto: () => (
-      <div className="stack">
-        <p>RSA cifra <span className="hl">numeri</span> minori di n. Per le parole serve una codifica e dei blocchi.</p>
-        <Table mono center head={['C', 'I', 'A', 'O']} rows={[['03', '09', '01', '15']]} />
-        <Grid cols={2} stretch>
-          <Card tone="accent"><h3>Blocchi minori di n</h3><p className="small">Con n = 3233 si possono unire due lettere: il blocco massimo è 2626 &lt; 3233. «{PAROLA}» → blocchi <span className="mono hl">{COD.cifre.join(' ')}</span> → numeri <span className="mono hl">{COD.blocchi.map(String).join(', ')}</span>.</p></Card>
-          <Card tone="info"><h3>Cifrati</h3><p className="small mono">{COD.blocchi.map((b, i) => `${b}^17 mod 3233 = ${COD_CIF[i]}`).join('\n').split('\n').map((r, i) => <span key={i}>{r}<br /></span>)}</p><p className="small">Decifrati: <span className="mono hl">{R.decodificaBlocchi(COD_DEC, COD.L)}</span></p></Card>
-        </Grid>
-        <Box type="warn" title="Se n è piccolo">Con n ≤ 2626 si può usare un blocco di una sola lettera: è una semplice sostituzione monoalfabetica, rompibile con le frequenze (modulo 1).</Box>
-      </div>
-    ),
-    note: 'Codifica scolastica A = 01 … Z = 26: due cifre per lettera, così i blocchi si decodificano senza ambiguità. In RSA vero si cifrano byte, con padding. I valori dello schema (309, 115 → 2851, 1230) sono prodotti dal motore. Il riquadro avverte che un n troppo piccolo rende RSA equivalente a una sostituzione monoalfabetica: la sicurezza sta nella dimensione.' },
-
-  { sezione: 'Messaggi', titolo: 'Prova: cifra, decifra, firma',
-    contenuto: () => (
-      <div className="stack">
-        <RsaLab />
-        <div className="row">
-          <ActivityBadge href="simulazione-rsa.html" label="Simulatore RSA per smartphone" icon="📱" />
-          <ActivityBadge href="gioco-rsa-di-classe.html" label="RSA di classe (gioco)" icon="🎲" />
-        </div>
-      </div>
-    ),
-    note: 'Calcolatore completo: cambiate p, q, e (devono essere primi e e deve essere coprimo con φ). Provate prima il numero 65, poi la parola CIAO. Passate a «Firma e verifica». Se p e q sono troppo piccoli la parola non si può codificare: è voluto. Il simulatore per smartphone aggiunge i passi del calcolo di d.' },
-
-  { sezione: 'Perché funziona', titolo: 'Perché funziona: l\'intuizione di Eulero',
-    contenuto: () => (
-      <div className="stack">
-        <Box type="info" title="Dal modulo 7">Se m è coprimo con n: <span className="mono hl">m^φ(n) ≡ 1 (mod n)</span>.</Box>
-        <p className="eq">e · d = 17 · {String(K.d)} = {String(ED)} = <b className="hl">1 + {String(KED)} · {String(K.phi)}</b></p>
-        <Glow>
-          <p className="center eq">(m^e)^d = m^(e·d) = m^(1 + {String(KED)}·φ) = m · (m^φ)^{String(KED)} ≡ m · 1^{String(KED)} = <span className="hl">m</span></p>
-        </Glow>
-        <p className="small muted">Per questo d si sceglie come inverso di e modulo φ(n): la decifratura annulla la cifratura. Il caso (rarissimo) di m non coprimo con n funziona comunque: la dimostrazione completa usa il teorema cinese del resto.</p>
-      </div>
-    ),
-    note: 'Non serve una dimostrazione formale: la catena di uguaglianze è il cuore. Dalla scelta di d segue che e·d = 1 + k·φ(n); la proprietà di Eulero fa sparire la parte con φ. Per i numeri dell\'esempio k vale 15. Studenti curiosi: il caso m multiplo di p o q si dimostra con il teorema cinese del resto, fuori programma.' },
+    note: 'Niente dimostrazione: si guarda. Muovete il cursore: per ogni numero da 1 a 32, la potenza 21 restituisce il numero di partenza. Con n = 33 il giro di ogni numero è lungo 10 o meno (per 2 si torna già alla potenza 11): φ = 20 è un multiplo di tutti i giri, ed è il numero che Bob sa calcolare. Alla 21 ci si ritrova sempre. Perché proprio 20? È φ = (3 − 1) × (11 − 1): è un teorema di Eulero, che chi vuole trova nelle slide di approfondimento. Messaggio da portare a casa: e e d si annullano a vicenda perché e × d = 1 + un multiplo di φ, e solo chi conosce p e q può calcolare φ.' },
 
   { sezione: 'Firma', titolo: 'La firma digitale: stesse chiavi, ruoli invertiti',
     contenuto: () => (
       <div className="stack">
         <Flow steps={[
-          { icon: '✍️', label: 'Firma', sub: 's = m^d mod n con la PRIVATA', color: 'var(--danger)' },
+          { icon: '✍️', label: 'Bob firma', sub: 'eleva alla d, la sua PRIVATA', color: 'var(--danger)' },
           { icon: '📨', label: 'Invio', sub: '(messaggio m, firma s)', color: 'var(--accent)' },
-          { icon: '🔍', label: 'Verifica', sub: 's^e mod n con la PUBBLICA', color: 'var(--info)' },
+          { icon: '🔍', label: 'Chiunque verifica', sub: 'eleva alla e, la PUBBLICA', color: 'var(--info)' },
           { icon: '✅', label: 'Uguale a m?', sub: 'sì: autentico', color: 'var(--success)' },
         ]} />
-        <Glow><p className="center eq">Firma di {String(M0)}: {String(M0)}^{String(K.d)} mod {String(K.n)} = <b className="hl">{String(S0)}</b> · Verifica: {String(S0)}^{String(K.e)} mod {String(K.n)} = <b className="t-success">{String(C.potenzaModulare(S0, K.e, K.n))}</b></p></Glow>
-        <p className="small muted">Solo chi possiede d può produrre una firma che la chiave pubblica verifica: prova di autore e di integrità.</p>
+        <Grid cols={2} stretch>
+          <Card tone="danger"><h3>Bob firma la lettera B = {String(FIRMA_M)}</h3><p className="eq">{String(FIRMA_M)}<sup>{String(K.d)}</sup> = {G(POT(FIRMA_M, K.d))}</p><p className="eq">{DIV(POT(FIRMA_M, K.d), K.n)} → firma <b className="hl">{String(FIRMA_S)}</b></p></Card>
+          <Card tone="info"><h3>Chiunque verifica la firma {String(FIRMA_S)}</h3><p className="eq">{String(FIRMA_S)}<sup>{String(K.e)}</sup> = {G(POT(FIRMA_S, K.e))}</p><p className="eq">{DIV(POT(FIRMA_S, K.e), K.n)} → <b className="t-success">{String(C.potenzaModulare(FIRMA_S, K.e, K.n))}</b> = B ✓</p></Card>
+        </Grid>
+        <p className="small muted">Solo chi conosce il 7 può produrre una firma che, elevata alla 3, ridà il messaggio: prova che l'ha scritto Bob e che nessuno l'ha cambiato.</p>
       </div>
     ),
-    note: 'Firmare è «decifrare» con la privata; verificare è «cifrare» con la pubblica. Funziona perché le due operazioni commutano: (m^d)^e = (m^e)^d. La firma non nasconde il messaggio: serve a provare chi l\'ha scritto e che non è stato modificato.' },
+    note: 'Stesse chiavi, ordine invertito: Bob eleva alla 7 (privata), chiunque controlla elevando alla 3 (pubblica). Funziona per lo stesso motivo di prima: in tutto si eleva alla 21, e alla 21 si torna al numero di partenza. Con i numeri dell\'esempio: 2⁷ = 128 = 3 × 33 + 29, firma 29; 29³ = 24389 = 739 × 33 + 2, torna B. La firma non nasconde il messaggio: serve a provare chi l\'ha scritto e che non è stato modificato.' },
 
   { sezione: 'Firma', titolo: 'Si firma l\'impronta, non il documento',
     contenuto: () => (
@@ -484,7 +449,7 @@ const slides = [
         </Grid>
       </div>
     ),
-    note: 'Cenno all\'hash: SHA-256 produce 256 bit per qualsiasi input, ed è praticamente impossibile trovare due documenti con la stessa impronta. L\'impronta qui sopra è calcolata davvero dal browser mentre scrivete. Nei sistemi reali la firma applica uno schema con padding (PSS), non l\'esponenziazione semplice. Gli hash sono approfonditi nel laboratorio OpenSSL.' },
+    note: 'Cenno all\'hash: SHA-256 produce 256 bit per qualsiasi input, ed è praticamente impossibile trovare due documenti con la stessa impronta. L\'impronta qui sopra è calcolata davvero dal browser mentre scrivete. Nei sistemi reali la firma applica uno schema con padding (PSS), non la semplice potenza. Gli hash sono approfonditi nel laboratorio OpenSSL.' },
 
   { sezione: 'Chi fa cosa', titolo: 'Chi può fare cosa',
     contenuto: () => (
@@ -502,28 +467,40 @@ const slides = [
     ),
     note: 'Tabella da far ricostruire agli studenti: partite da «chi ha il segreto?». Per cifrare il segreto è del destinatario; per firmare è del firmatario. Errore frequente: «si firma con la chiave pubblica». Esercizio rapido: Alice vuole spedire a Bob un messaggio riservato e firmato: quali chiavi usa, in che ordine?' },
 
-  { sezione: 'Sicurezza', titolo: 'Attacco: fattorizzare n piccolo',
+  { sezione: 'Prova tu', titolo: 'Prova tu: cifra, decifra, firma',
     contenuto: () => (
       <div className="stack">
-        <p>L'attaccante vede <span className="mono">n</span> ed <span className="mono">e</span>. Se fattorizza <span className="mono">n</span> ricava φ(n), poi d, e legge tutto.</p>
+        <RsaLab />
+        <div className="row">
+          <ActivityBadge href="simulazione-rsa.html" label="Simulatore RSA per smartphone" icon="📱" />
+          <ActivityBadge href="gioco-rsa-di-classe.html" label="RSA di classe (gioco)" icon="🎲" />
+        </div>
+      </div>
+    ),
+    note: 'Il calcolatore parte dall\'esempio delle slide: p = 3, q = 11, e = 3 e la parola CIAO. Fate cambiare la parola, poi passate a «Firma e verifica». Poi provate altri primi, per esempio 5 e 11 con e = 3: il calcolatore trova d da solo. Se e ha divisori in comune con φ compare un errore: è il passo 4 delle chiavi. Con primi più grandi (61 e 53, e = 17) le lettere si cifrano a coppie: sono le slide di approfondimento.' },
+
+  { sezione: 'Sicurezza', titolo: 'Perché è sicuro: il nemico deve fattorizzare n',
+    contenuto: () => (
+      <div className="stack">
+        <p>L'attaccante vede n = {String(K.n)} ed e = {String(K.e)}. Per trovare d gli serve φ = 20, e per φ deve scoprire che <span className="mono hl">33 = 3 × 11</span>. Con 33 ci vuole un attimo.</p>
         <CalcAttacco />
         <div className="row"><ActivityBadge href="gioco-rsa-di-classe.html" label="Gioco: modalità attaccante" icon="🕵️" /></div>
       </div>
     ),
-    note: 'Premete «Fattorizza n» con 3233: 27 divisioni, istantaneo. Poi n di 9 cifre e di 13 cifre: il numero di divisioni cresce con la radice di n. Il risultato mostra tutta la catena: p, q, φ(n), d e messaggio. Con 2048 bit nessuna di queste operazioni è fattibile. Il pulsante per la gara «rompi la chiave del compagno» è nel gioco di classe.' },
+    note: 'Premete «Fattorizza n» con 33: il calcolatore trova 3 × 11, poi φ = 20, poi d = 7, e decifra 27 in 3 (la C) senza la chiave privata. Poi 3233 (61 × 53), poi n di 9 e di 13 cifre: il numero di divisioni cresce con la radice di n. Il risultato mostra tutta la catena: p, q, φ, d e messaggio. Con 2048 bit nessuna di queste operazioni è fattibile. Il pulsante per la gara «rompi la chiave del compagno» è nel gioco di classe.' },
 
   { sezione: 'Sicurezza', titolo: 'Con 2048 bit: un altro mondo',
     contenuto: () => (
       <div className="stack-lg">
         <Table mono head={['', 'Esempio', 'RSA-2048']} rows={[
-          ['Cifre di n', '4', String(CIFRE_2048)],
-          ['Divisioni per tentativi (circa √n/2)', String(C.fattorizza(3233).tentativi), 'circa 10^' + CIFRE_RADICE],
+          ['Cifre di n', String(K.n).length + ' (n = ' + String(K.n) + ')', String(CIFRE_2048)],
+          ['Divisioni da provare', String(C.fattorizza(K.n).tentativi), 'un numero di ' + CIFRE_RADICE + ' cifre'],
         ]} />
-        <Box type="danger" title="Un confronto">Anche a un miliardo di miliardi (10^18) di divisioni al secondo servirebbero circa 10^{CIFRE_RADICE - 18} secondi. L'età dell'universo è circa 4·10^17 secondi.</Box>
+        <Box type="danger" title="Un confronto">Anche facendo un miliardo di miliardi di divisioni al secondo servirebbe un numero di secondi con circa {CIFRE_RADICE - 18} cifre. L'universo ha circa 400 milioni di miliardi di secondi: un numero di 18 cifre.</Box>
         <p className="small muted">Esistono algoritmi molto più rapidi della divisione per tentativi, ma restano impraticabili a questa dimensione: vedi i record di fattorizzazione.</p>
       </div>
     ),
-    note: 'Numeri calcolati con interi grandi: 2^2048 ha 617 cifre decimali; la radice quadrata è circa 2^1024, che ha 309 cifre; la divisione per tentativi salta i numeri pari e prova circa metà dei candidati. È un confronto illustrativo con un computer ipotetico da 10^18 operazioni al secondo, ben oltre ciò che esiste. Gli algoritmi reali (crivello dei campi di numeri) sono sub-esponenziali ma non cambiano la conclusione.' },
+    note: 'Numeri calcolati con interi grandi: 2^2048 ha 617 cifre decimali; la radice quadrata è circa 2^1024; la divisione per tentativi salta i numeri pari e prova circa metà dei candidati, cioè circa 2^1023, un numero di 308 cifre. È un confronto illustrativo con un computer ipotetico da 10^18 operazioni al secondo, ben oltre ciò che esiste. Gli algoritmi reali (crivello dei campi di numeri) sono sub-esponenziali ma non cambiano la conclusione.' },
 
   { sezione: 'Sicurezza', titolo: 'I record di fattorizzazione',
     contenuto: () => (
@@ -648,11 +625,11 @@ const slides = [
   { sezione: 'Debolezze', titolo: 'RSA «da libro» è insicuro',
     contenuto: () => (
       <div className="stack">
-        <p>Se a ogni messaggio corrisponde sempre lo stesso cifrato (RSA <span className="hl">deterministico</span>), l'attaccante può provare tutti i messaggi possibili con la chiave pubblica.</p>
+        <p>Il nostro esempio cifra lettera per lettera, e ogni lettera dà sempre lo stesso numero: è una <span className="hl">sostituzione monoalfabetica</span>, come Cesare. L'attaccante cifra tutte le lettere con la chiave pubblica e confronta.</p>
         <DaLibro />
       </div>
     ),
-    note: 'Dimostrazione del limite: con n = 3233 si cifra ogni lettera A-Z e l\'attaccante costruisce un dizionario di 26 voci con la sola chiave pubblica. Se i messaggi possibili sono pochi («SI/NO», un voto, un PIN) vale la stessa idea anche con 2048 bit. Notate anche che «A» (1) si cifra sempre in 1: i valori piccoli sono pericolosi. La soluzione è il padding casuale, slide seguente.' },
+    note: 'Dimostrazione del limite, con la chiave dell\'esempio (3, 33): l\'attaccante cifra le 26 lettere e costruisce un dizionario di 26 voci con la sola chiave pubblica. Sono evidenziate le lettere del messaggio. Notate le lettere che non cambiano (A, J, K, L, U, V, W): con numeri piccoli succede. Se i messaggi possibili sono pochi («SI/NO», un voto, un PIN) vale la stessa idea anche con 2048 bit: per questo RSA non si usa mai «da libro». La soluzione è il padding casuale, slide seguente.' },
 
   { sezione: 'Debolezze', titolo: 'Il padding e gli usi veri',
     contenuto: () => (
@@ -747,37 +724,22 @@ const slides = [
     ),
     note: 'Anticipa il modulo 9. La chiave di sessione è breve (pochi byte): ci sta in un blocco RSA e il resto dei dati passa con un cifrario veloce. Nei protocolli moderni si preferisce uno scambio con curve ellittiche (ECDHE), ma l\'idea ibrida non cambia.' },
 
-  { sezione: 'Codice PHP', titolo: 'RSA giocattolo in PHP: le chiavi',
-    contenuto: () => (
-      <Code title="rsa-chiavi.php" code={PHP_CHIAVI.code} reveal explain={PHP_CHIAVI.explain} />
-    ),
-    note: 'Si rivela una riga per volta. Le tre funzioni sono quelle richieste nel laboratorio 06, in versione completa. Limiti: gli interi a 64 bit bastano solo per n piccoli, perché il prodotto di due numeri minori di n deve restare sotto 9,2·10^18, cioè n sotto circa 3 miliardi. Per chiavi vere: GMP (gmp_powm, gmp_invert) o bcmath, oppure OpenSSL.' },
-
-  { sezione: 'Codice PHP', titolo: 'RSA giocattolo in PHP: cifra, decifra, attacca',
-    contenuto: () => (
-      <div className="stack">
-        <Code title="rsa-uso.php" code={PHP_CIFRA.code} reveal explain={PHP_CIFRA.explain} />
-        <p className="small muted">Provate: cifra(65, [17, 3233]) deve dare <span className="mono hl">{String(C0)}</span>; decifra({String(C0)}, [{String(K.d)}, 3233]) deve restituire <span className="mono hl">65</span>.</p>
-      </div>
-    ),
-    note: 'Cifratura e decifratura sono la stessa funzione con esponenti diversi: per questo la firma è semplice da implementare. La funzione attacco() è l\'obiettivo del livello 3 del laboratorio: mostra che con n piccolo tutto crolla in pochi passi. Per n a 1024 bit il ciclo non terminerebbe mai.' },
-
   { sezione: 'Riepilogo', titolo: 'Riepilogo e prossimi passi',
     contenuto: () => (
       <div className="stack-lg">
         <ul>
-          <li><span className="hl">Chiavi</span>: n = p·q, φ = (p−1)(q−1), e coprimo con φ, d = e⁻¹ mod φ.</li>
-          <li><span className="hl">Cifra</span> <span className="mono">c = m^e mod n</span>; <span className="hl">decifra</span> <span className="mono">m = c^d mod n</span>. Firma e verifica: ruoli invertiti.</li>
-          <li>La sicurezza sta nella <span className="hl">difficoltà di fattorizzare n</span>; servono almeno 2048 bit e il padding.</li>
+          <li><span className="hl">Chiavi</span>: n = p × q, φ = (p − 1) × (q − 1), e senza divisori in comune con φ, d tale che e × d = 1 + un multiplo di φ. Nell'esempio: (3, 33) pubblica, (7, 33) privata.</li>
+          <li><span className="hl">Cifrare</span>: eleva alla e e tieni il resto per n. <span className="hl">Decifrare</span>: eleva alla d e tieni il resto per n. Firmare: lo stesso, con i ruoli invertiti.</li>
+          <li>La sicurezza sta nella <span className="hl">difficoltà di fattorizzare n</span>: servono almeno 2048 bit e il padding.</li>
         </ul>
         <Grid cols={3} stretch>
-          <Card tone="accent"><h3>Laboratorio</h3><p className="small">Scrivi in PHP l'RSA giocattolo e l'attacco.</p><ActivityBadge href="../lab-php/06-rsa-giocattolo/scheda.html" label="Scheda del lab" icon="🧪" /></Card>
+          <Card tone="accent"><h3>Approfondire</h3><p className="small">La matematica completa, il codice PHP e il laboratorio.</p><ActivityBadge href="slide-approfondimento.html" stesso label="RSA in dettaglio" icon="🔬" /><ActivityBadge href="../lab-php/06-rsa-giocattolo/scheda.html" label="Scheda del lab" icon="🧪" /></Card>
           <Card tone="info"><h3>Attività</h3><p className="small">RSA di classe: scambio di chiavi e messaggi.</p><ActivityBadge href="../schede/rsa-di-classe.html" label="Scheda stampabile" icon="🖨️" /></Card>
           <Card tone="success"><h3>Avanti</h3><p className="small">Come si usa RSA insieme a un cifrario simmetrico.</p><ActivityBadge href="../modulo-9-ibrida/slide.html" stesso label="Modulo 9" icon="➡️" /></Card>
         </Grid>
       </div>
     ),
-    note: 'Chiusura: tre messaggi. Rimandate alle attività: il gioco di classe è il modo migliore per interiorizzare chi conosce che cosa. Il quiz finale raccoglie le domande sui moduli 7 e 8.' },
+    note: 'Chiusura: tre messaggi, tutti dentro l\'esempio con 3 e 11. Chi vuole vedere φ, Euclide esteso, Eulero e il codice PHP trova le slide di approfondimento. Rimandate alle attività: il gioco di classe è il modo migliore per interiorizzare chi conosce che cosa. Il quiz finale raccoglie le domande sui moduli 7 e 8.' },
 ];
 
 Deck.mount(slides, { modulo: 8, nome: 'RSA', indice: '../index.html' });

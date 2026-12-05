@@ -188,7 +188,7 @@ function App() {
   const vai = (s) => { setScheda(s); UI.salva('rsa-classe-scheda', s); };
   const sch = [['chiave', 'La mia chiave'], ['scrivo', 'Scrivo'], ['leggo', 'Leggo'], ['attacco', 'Attacco']];
   return (
-    <PaginaGioco titolo="RSA di classe" indietro="slide.html#15" indietroEtichetta="Modulo 8">
+    <PaginaGioco titolo="RSA di classe" indietro="slide.html#14" indietroEtichetta="Modulo 8">
       <div className="tabs" role="group" aria-label="Sezioni">
         {sch.map(([k, t]) => <Btn key={k} variant={scheda === k ? 'primary' : ''} aria-pressed={scheda === k} onClick={() => vai(k)}>{t}</Btn>)}
       </div>

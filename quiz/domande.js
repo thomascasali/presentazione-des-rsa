@@ -236,16 +236,16 @@
     '221 = 13 · 17. Con numeri di 2048 bit nessun computer classico riesce a fattorizzare.', 'Esempio di formato: 3,5');
 
   /* ---------- Modulo 8: RSA ---------- */
-  num(8, 'Con p = 5, q = 11 ed e = 3 calcola l\'esponente privato d.', function () { return Number(C.rsa.genera(5n, 11n, 3n).d); },
-    'n = 55, φ(n) = 4 · 10 = 40; d è l\'inverso di 3 modulo 40: 3 · 27 = 81 = 2 · 40 + 1, quindi d = 27.');
-  num(8, 'Con p = 61 e q = 53 calcola n = p · q.', 3233,
-    '61 · 53 = 3233: è il modulo pubblico dell\'esempio del corso.');
-  num(8, 'Con p = 61 e q = 53 calcola φ(n).', 3120,
-    'φ(n) = (p − 1)(q − 1) = 60 · 52 = 3120. Si calcola solo conoscendo p e q.');
-  num(8, 'Con chiave pubblica (e, n) = (17, 3233) cifra m = 65.', function () { return Number(C.potenzaModulare(65n, 17n, 3233n)); },
-    'c = 65^17 mod 3233 = 2790, calcolato con square-and-multiply.');
-  num(8, 'Con chiave privata (d, n) = (2753, 3233) decifra c = 2790.', function () { return Number(C.potenzaModulare(2790n, 2753n, 3233n)); },
-    'm = 2790^2753 mod 3233 = 65: torna il messaggio di partenza.');
+  num(8, 'Con p = 3 e q = 11 calcola n = p · q.', function () { return Number(C.rsa.genera(3n, 11n, 3n).n); },
+    '3 · 11 = 33: è il modulo pubblico del nostro esempio.');
+  num(8, 'Con p = 3 e q = 11 calcola φ = (p − 1)(q − 1).', function () { return Number(C.rsa.genera(3n, 11n, 3n).phi); },
+    'φ = 2 · 10 = 20. Si calcola solo conoscendo p e q.');
+  num(8, 'Con φ = 20 ed e = 3 trova d con la tabellina: 3 · d deve essere 1 in più di un multiplo di 20.', function () { return Number(C.rsa.genera(3n, 11n, 3n).d); },
+    'Tabellina del 3: 3, 6, 9, 12, 15, 18, 21. Il 21 è 20 + 1, quindi d = 7.');
+  num(8, 'Con chiave pubblica (e, n) = (3, 33) cifra la lettera I (I = 9).', function () { return Number(C.rsa.cifra(9n, C.rsa.genera(3n, 11n, 3n).pub)); },
+    'c = 9³ mod 33: 729 = 22 · 33 + 3, quindi c = 3.');
+  num(8, 'Con chiave privata (d, n) = (7, 33) decifra c = 3.', function () { return Number(C.rsa.decifra(3n, C.rsa.genera(3n, 11n, 3n).priv)); },
+    'm = 3⁷ mod 33: 2187 = 66 · 33 + 9, quindi m = 9, cioè la lettera I.');
   sc(8, 'Con quale chiave si cifra un messaggio destinato a Bob, con RSA?', 'Con la chiave pubblica di Bob',
     ['Con la chiave privata di Bob', 'Con la chiave privata di Alice', 'Con la chiave pubblica di Alice'],
     'Solo Bob, con la sua privata, può decifrare. Chiunque può cifrare con la pubblica.');
